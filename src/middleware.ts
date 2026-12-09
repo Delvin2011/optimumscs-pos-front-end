@@ -11,6 +11,18 @@ import { isPortalHost, isPortalPath } from "@/lib/portal"
 
 const PORTAL_ALSO_SERVES = ["/_next/", `${API_PREFIX}/`]
 
+// AZ-3: in Azure, only our Front Door may reach this app. When POS_FRONT_DOOR_ID (the Front Door profile's id, read
+// from the container's environment on each request, never built in) is set, a request without exactly that id in
+// X-Azure-FDID is a plain 404, as the backend does (AZ-1). Two ids sent arrive joined ("a, b") and don't match.
+// The health-check path (Dockerfile HEALTHCHECK) is always answered. Empty or unset: no check (local stack, npm run dev).
+const HEALTH_CHECK_PATH = "/pos/login"
+
+function fromOurFrontDoor(request: NextRequest): boolean {
+  const id = process.env.POS_FRONT_DOOR_ID?.trim().toLowerCase()
+  if (!id || request.nextUrl.pathname === HEALTH_CHECK_PATH) return true
+  return request.headers.get("x-azure-fdid")?.trim().toLowerCase() === id
+}
+
 // A path on the address the browser used. The standalone server's request URL names its own host (localhost), not
 // that address, and Next needs an absolute redirect: so the Host header, and the scheme the gateway saw.
 function onAddressUsed(request: NextRequest, path: string): URL {
@@ -24,6 +36,7 @@ function notFound() {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  if (!fromOurFrontDoor(request)) return notFound()
   if (!isPortalHost(request.headers.get("host"))) {
     return isPortalPath(pathname) ? notFound() : NextResponse.next()
   }

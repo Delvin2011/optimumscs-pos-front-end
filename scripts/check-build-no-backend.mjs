@@ -5,7 +5,8 @@
 //    build, and the standalone server reads its rewrites from this file only.
 // 2. No backend address in what is served or run: the client and server output (.next/static, .next/server,
 //    .next/standalone without its node_modules) and public/sw.js. Searched for the old local backend and e2e mock
-//    addresses, the old and the development-only setting names, and DEV_API_PROXY_TARGET's value if it is set now.
+//    addresses, the old and the development-only setting names, and DEV_API_PROXY_TARGET's value if it is set now;
+//    also POS_FRONT_DOOR_ID's value if it is set now (AZ-3: the Front Door id is read at run time, never built in).
 // 3. The client code does call /api (the check would otherwise pass on a build that makes no API calls at all).
 // 4. Lists any .env file copied into the standalone output (a warning: it would ship with the server).
 
@@ -32,6 +33,7 @@ if (rewrites.length > 0) problems.push(`routes-manifest.json has ${rewrites.leng
 // 2. Addresses.
 const needles = ["localhost:8080", "127.0.0.1:8080", "127.0.0.1:8099", "NEXT_PUBLIC_AUTH_API_URL", "DEV_API_PROXY_TARGET"]
 if (process.env.DEV_API_PROXY_TARGET) needles.push(process.env.DEV_API_PROXY_TARGET.replace(/\/+$/, ""))
+if (process.env.POS_FRONT_DOOR_ID?.trim()) needles.push(process.env.POS_FRONT_DOOR_ID.trim())
 
 function filesUnder(dir, skip = () => false) {
   if (!fs.existsSync(dir)) return []
