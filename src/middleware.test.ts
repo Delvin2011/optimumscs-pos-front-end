@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { middleware } from "@/middleware"
 import { isPortalHost } from "@/lib/portal"
@@ -80,5 +80,50 @@ describe("a customer's address", () => {
 
   it.each(["/", "/pos", "/login", "/board", "/sw.js", "/portals", "/api/health"])("serves %s as before", (path) => {
     expect(passedOn(at("demo.pos.localhost", path))).toBe(true)
+  })
+})
+
+describe("Front Door only (POS_FRONT_DOOR_ID)", () => {
+  const ID = "0f8e6a1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b"
+  const via = (host: string, path: string, fdid?: string) =>
+    middleware(
+      new NextRequest(`https://${host}${path}`, { headers: { host, ...(fdid === undefined ? {} : { "x-azure-fdid": fdid }) } }),
+    )
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each(["demo.pos.localhost", "admin.pos.localhost"])("passes a request with the right id on (%s)", (host) => {
+    vi.stubEnv("POS_FRONT_DOOR_ID", ID)
+    expect(passedOn(via(host, host.startsWith("admin") ? "/portal" : "/pos", ID))).toBe(true)
+    expect(passedOn(via(host, "/_next/static/chunks/main.js", ID.toUpperCase()))).toBe(true)
+  })
+
+  it.each([
+    ["no id", undefined],
+    ["a wrong id", "11111111-2222-3333-4444-555555555555"],
+    ["an empty id", ""],
+    ["the id twice", `${ID}, ${ID}`],
+  ])("answers a request with %s with a plain 404", async (_, fdid) => {
+    vi.stubEnv("POS_FRONT_DOOR_ID", ID)
+    for (const path of ["/", "/pos", "/_next/static/chunks/main.js", "/sw.js", "/portal"]) {
+      for (const host of ["demo.pos.localhost", "admin.pos.localhost"]) {
+        const response = via(host, path, fdid)
+        expect(response.status).toBe(404)
+        expect(await response.text()).toBe("")
+      }
+    }
+  })
+
+  it("always answers the health-check path", () => {
+    vi.stubEnv("POS_FRONT_DOOR_ID", ID)
+    const healthCheck = new NextRequest("http://127.0.0.1:3000/pos/login", { headers: { host: "127.0.0.1:3000" } })
+    expect(passedOn(middleware(healthCheck))).toBe(true)
+    expect(passedOn(via("demo.pos.localhost", "/pos/login", "wrong"))).toBe(true)
+  })
+
+  it.each(["", "   "])("does no check when the setting is empty (%j)", (value) => {
+    vi.stubEnv("POS_FRONT_DOOR_ID", value)
+    expect(passedOn(via("demo.pos.localhost", "/pos"))).toBe(true)
+    expect(passedOn(via("admin.pos.localhost", "/portal", "wrong"))).toBe(true)
   })
 })
