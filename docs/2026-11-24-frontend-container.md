@@ -135,3 +135,31 @@ T1-0d makes every API call go to `/api` on the page's own address, so one image 
 (`docs/2026-11-24-relative-api.md`). Done in the `Dockerfile`: `ARG NEXT_PUBLIC_AUTH_API_URL` and its check are gone
 (`POS_APP_BUILD_ID` stays), and the build runs `npm run check:build`. The stack's compose passes only
 `POS_APP_BUILD_ID` and builds one image, `pos-devstack/frontend`, for every customer.
+
+## 7. Front Door only (AZ-3)
+
+In Azure the frontend, like the backend (AZ-1, backend repository `docs/2026-12-09-azure-readiness.md`, section 2),
+answers only requests that come through our Front Door. The check is in `src/middleware.ts`.
+
+| Setting (container environment) | Effect |
+|---|---|
+| `POS_FRONT_DOOR_ID` | The Front Door profile's id (a GUID). Set: a request without exactly this id in `X-Azure-FDID` is **404 with an empty body**, on every path and every address. Empty or absent: no check (the local stack, `npm run dev`, e2e) |
+
+- **Always answered:** `/pos/login`, the image's health-check path (section 2), so the health check works without
+  the header.
+- **Read at run time**, on each request, never built in: one image serves with and without it. `npm run check:build`
+  also searches the build for the value when `POS_FRONT_DOOR_ID` is set during the check.
+- The id is compared ignoring case; the header sent twice arrives as `"a, b"` and never matches.
+- The id is not a secret: the app's ingress must still admit only Front Door's address ranges (AZ-2).
+
+**For AZ-2 (backend repository, `infra/modules`), not done here:**
+
+1. Set `POS_FRONT_DOOR_ID` on `ca-pos-prod-frontend`, with the same `frontDoorId` value as the backend's
+   `APP_FORWARDED_FRONTDOORID`. Until then the check is off.
+2. Front Door's frontend health probe is `HEAD /`. Per AZ-1's doc, Front Door's probes don't carry the id, so `/`
+   would answer 404 and Front Door would mark the frontend unhealthy (with one origin it still sends traffic, but
+   reports it unhealthy). Set the frontend origin group's `probePath` to `/pos/login`.
+
+**Checked on 2026-12-09** (`npm run build` with a placeholder id set, then the standalone server): `check:build`
+passed and the id was nowhere in `.next` or `public`. With the setting: no id or a wrong id 404 (0 bytes), the right
+id 200, `/pos/login` without the id 200, the health-check command exit 0. Without the setting: all 200 as before.
