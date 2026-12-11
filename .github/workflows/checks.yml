@@ -1,0 +1,56 @@
+# T1-0e: the frontend's checks on pull requests to the integration branch and release; also the release pipeline's
+# build job (release-prod.yml calls it with build-image). No Azure access and no secrets.
+# lint, type-check, unit tests, the build and check:build (no backend or production address, no Front Door id built
+# in). The e2e tests and the local stack's checks stay local, run before a slice is merged.
+name: checks
+
+on:
+  pull_request:
+    branches: [feature/infustructureUpdatesFE, release]
+  workflow_call:
+    inputs:
+      build-image:
+        description: Also build the frontend image and keep it as the artifact frontend-image.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.6' # the Dockerfile's
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Unit tests
+        run: npm test
+      - run: npm run build
+      - run: npm run check:build
+
+      # The image's own build runs npm run build and check:build again (Dockerfile). The build id is the only value
+      # given at build time: "<version>-<commit>", the same for every environment.
+      - name: Build the image
+        if: inputs.build-image
+        run: |
+          build_id="$(node -p 'require("./package.json").version')-${GITHUB_SHA::7}"
+          docker build --build-arg "POS_APP_BUILD_ID=$build_id" -t "pos-frontend:$GITHUB_SHA" .
+          docker save "pos-frontend:$GITHUB_SHA" | gzip > frontend-image.tar.gz
+
+      - name: Keep the image for the release job
+        if: inputs.build-image
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-image
+          path: frontend-image.tar.gz
+          retention-days: 1

@@ -1,0 +1,126 @@
+# T1-0e: the frontend's production release (docs/release.md).
+# build: the pull requests' checks (checks.yml) and the image; no Azure access.
+# release: the GitHub environment `production` (the owner approves), signed in with OIDC (no secrets). It pushes
+# optimumscspos.azurecr.io/pos-frontend:<commit>, puts it on ca-pos-prod-frontend, waits for the new revision, then
+# checks /pos/login through Front Door. It never deploys templates; POS_FRONT_DOOR_ID is set by the infrastructure.
+name: release-prod
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: deploy, or build-only (push the image and stop; the first release, docs/release.md)
+        type: choice
+        options: [deploy, build-only]
+        default: deploy
+      skip-smoke:
+        description: Skip the check through Front Door (until the domain is live)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: prod-frontend
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/checks.yml
+    with:
+      build-image: true
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 30
+    env:
+      RG: rs-pos-prod
+      REGISTRY: optimumscspos
+      IMAGE: optimumscspos.azurecr.io/pos-frontend:${{ github.sha }}
+      APP: ca-pos-prod-frontend
+      MODE: ${{ inputs.mode || 'deploy' }}
+      SKIP_SMOKE: ${{ inputs.skip-smoke || false }}
+      SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL || 'https://admin.pos.optimumscs.co.za' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-image
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push the image (tags are never overwritten)
+        run: |
+          az acr login -n "$REGISTRY"
+          if az acr repository show -n "$REGISTRY" --image "pos-frontend:$GITHUB_SHA" -o none 2>/dev/null; then
+            echo "::notice::$IMAGE is already in the registry (a re-run): it is used as it is."
+          else
+            gunzip -c frontend-image.tar.gz | docker load
+            docker tag "pos-frontend:$GITHUB_SHA" "$IMAGE"
+            docker push "$IMAGE"
+          fi
+          echo "Image: $IMAGE"
+
+      - name: Frontend (ca-pos-prod-frontend)
+        if: env.MODE == 'deploy'
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors
+          revision=$(az containerapp update -g "$RG" -n "$APP" --container-name frontend --image "$IMAGE" \
+            --query properties.latestRevisionName -o tsv)
+          echo "REVISION=$revision" >> "$GITHUB_ENV"
+          echo "Revision: $revision"
+          for _ in $(seq 1 40); do
+            read -r running health <<< "$(az containerapp revision show -g "$RG" -n "$APP" --revision "$revision" \
+              --query "[properties.runningState, properties.healthState]" -o tsv | tr '\n' ' ')"
+            echo "  $running, $health"
+            if [ "$health" != Unhealthy ] && { [ "$running" = Running ] || [ "$running" = RunningAtMaxScale ]; }; then
+              exit 0
+            fi
+            [ "$running" = Failed ] && break
+            sleep 15
+          done
+          echo "::error::Revision $revision isn't running. Its logs: az containerapp logs show -g $RG -n $APP --revision $revision --container frontend"
+          exit 1
+
+      # Through Front Door (the app answers 404 without our X-Azure-FDID): the POS sign-in page answers 200.
+      - name: Check through Front Door
+        if: env.MODE == 'deploy' && env.SKIP_SMOKE != 'true'
+        run: |
+          url="$SMOKE_BASE_URL/pos/login"
+          for _ in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
+            echo "  $url: $code"
+            if [ "$code" = 200 ]; then echo "SMOKE=200 from $url" >> "$GITHUB_ENV"; exit 0; fi
+            sleep 15
+          done
+          echo "SMOKE=failed ($code from $url)" >> "$GITHUB_ENV"
+          echo "::error::$url answered $code, not 200."
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ "$MODE" = build-only ]; then
+            smoke="not run (build-only)"
+          elif [ "$SKIP_SMOKE" = true ]; then
+            smoke="skipped"
+          else
+            smoke="${SMOKE:-not run}"
+          fi
+          {
+            echo "### Frontend release ($MODE)"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Image | \`$IMAGE\` |"
+            echo "| Revision | ${REVISION:-not changed} |"
+            echo "| Check through Front Door | $smoke |"
+          } >> "$GITHUB_STEP_SUMMARY"
