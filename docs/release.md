@@ -10,6 +10,11 @@ unit tests, the build and check:build. No Azure, no secrets.
 
 ## Deploy
 
+A push to `release` reads the `production` environment's variable `PROD_DEPLOY_MODE`: `build-only` or `deploy`
+(missing: `build-only`). A run by hand uses its own mode input instead.
+
+First release: leave PROD_DEPLOY_MODE as build-only; after doc step 10, set it to deploy.
+
 1. Merge to `release` (or GitHub, Actions, release-prod, Run workflow on `release`, mode **deploy**).
 2. The checks run and the image is built. The release job then waits for your approval (the `production`
    environment): approve it.
@@ -27,7 +32,9 @@ The app runs a placeholder image until the infrastructure's first run with real 
 
 1. Actions, release-prod, Run workflow on `release`, mode **build-only**. Approve the release job. It pushes the
    image and stops; the summary shows its name.
-2. Give that name as `FRONTEND_IMAGE` in the backend doc's step 10. From then on, each merge to `release` deploys.
+   (A merge to `release` does the same while `PROD_DEPLOY_MODE` is missing or `build-only`.)
+2. Give that name as `FRONTEND_IMAGE` in the backend doc's step 10. Then set `PROD_DEPLOY_MODE` to `deploy`
+   (Settings, Environments, production, Environment variables): from then on, each merge to `release` deploys.
 
 ## Roll back
 

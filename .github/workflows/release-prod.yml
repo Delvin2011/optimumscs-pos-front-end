@@ -44,10 +44,18 @@ jobs:
       REGISTRY: optimumscspos
       IMAGE: optimumscspos.azurecr.io/pos-frontend:${{ github.sha }}
       APP: ca-pos-prod-frontend
-      MODE: ${{ inputs.mode || 'deploy' }}
+      # A run by hand: its input. A push: the production environment's PROD_DEPLOY_MODE, build-only when missing.
+      MODE: ${{ inputs.mode || vars.PROD_DEPLOY_MODE || 'build-only' }}
       SKIP_SMOKE: ${{ inputs.skip-smoke || false }}
       SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL || 'https://admin.pos.optimumscs.co.za' }}
     steps:
+      - name: Mode
+        run: |
+          case "$MODE" in
+            deploy|build-only) echo "Mode: $MODE" ;;
+            *) echo "::error::PROD_DEPLOY_MODE is \"$MODE\": use build-only or deploy."; exit 1 ;;
+          esac
+
       - uses: actions/download-artifact@v4
         with:
           name: frontend-image
