@@ -1,7 +1,7 @@
 # The vendor portal's screens (T3-3)
 
 OptimumSCS operators manage customers in the vendor portal at `https://admin.pos.localhost` (later
-`https://admin.pos.optimumscs.com`): a list of customers, a new customer, each customer's page with its actions, and
+`https://admin.pos.optimumscs.co.za`): a list of customers, a new customer, each customer's page with its actions, and
 the audit log. The screens sit on T3-1's portal shell (`docs/2026-11-24-relative-api.md`, section 14) and use the
 backend's T3-2 API exactly as built (the backend's `docs/2026-12-01-customer-management.md`, section 1;
 `docs/2026-11-30-operator-sign-in.md` for the session, CSRF and the recent sign-in). The backend decides every rule;

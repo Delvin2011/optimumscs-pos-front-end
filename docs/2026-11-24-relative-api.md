@@ -7,13 +7,13 @@
 > and refuses a build that calls `/api` unless `-BehindFrontDoor` is passed.
 
 Every API call goes to `/api` + the backend path on the address the page was loaded from, so **one build serves every
-customer address** (`<customer>.pos.optimumscs.com`). Nothing about the backend's address is built in.
+customer address** (`<customer>.pos.optimumscs.co.za`). Nothing about the backend's address is built in.
 
 ## 1. How the app reaches the API
 
 | Where | Browser calls | What sends it to the backend |
 |---|---|---|
-| Production (later) | `https://<customer>.pos.optimumscs.com/api/...` | Azure Front Door: route `/api/*` to the backend, forwarding path `/` (the prefix removed) |
+| Production (later) | `https://<customer>.pos.optimumscs.co.za/api/...` | Azure Front Door: route `/api/*` to the backend, forwarding path `/` (the prefix removed) |
 | Local stack, container mode | `https://<customer>.pos.localhost/api/...` | Caddy: `handle_path /api/*` → `backend:8080` (the prefix removed). Pages come from the frontend container |
 | Local stack, host mode | The same | Caddy, as above; pages come from `npm run dev` on the host (`host.docker.internal:3000`). The dev server never sees `/api` |
 | `npm run dev` alone | `http://localhost:3000/api/...` | A development-only rewrite in `next.config.mjs` → `DEV_API_PROXY_TARGET` (section 3) |
@@ -182,7 +182,7 @@ T1-0d:
 ## 14. The vendor portal's address (T3-1)
 
 The OptimumSCS operators' portal is a separate route group in this same app and build, shown only at its own address:
-`https://admin.pos.localhost` on the local stack, later `https://admin.pos.optimumscs.com`. Sign-in, sessions, CSRF and
+`https://admin.pos.localhost` on the local stack, later `https://admin.pos.optimumscs.co.za`. Sign-in, sessions, CSRF and
 who is an operator are the backend's (its `docs/2026-11-30-operator-sign-in.md`); the frontend only decides what is
 shown where. The portal has no customer branding, no offline support and no service worker.
 

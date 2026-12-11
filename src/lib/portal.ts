@@ -1,6 +1,6 @@
 // T3-1: the vendor portal (the OptimumSCS operators' pages) and the customer app are one app; the address decides
 // which one answers (src/middleware.ts). The portal's address is the one whose first label is "admin"
-// (admin.pos.localhost, admin.pos.optimumscs.com): the backend reserves "admin" as a customer name, so no customer
+// (admin.pos.localhost, admin.pos.optimumscs.co.za): the backend reserves "admin" as a customer name, so no customer
 // address can have it. This only decides what is shown; the backend refuses /api/portal/* without an operator session.
 
 export const PORTAL_HOST_LABEL = "admin"

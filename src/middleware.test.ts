@@ -14,7 +14,7 @@ const passedOn = (response: Response) => response.headers.get("x-middleware-next
 describe("the portal's address", () => {
   it("is the one whose first label is admin, whatever the case or port", () => {
     expect(isPortalHost("admin.pos.localhost")).toBe(true)
-    expect(isPortalHost("ADMIN.pos.optimumscs.com")).toBe(true)
+    expect(isPortalHost("ADMIN.pos.optimumscs.co.za")).toBe(true)
     expect(isPortalHost("admin.pos.localhost:3200")).toBe(true)
     expect(isPortalHost("demo.pos.localhost")).toBe(false)
     expect(isPortalHost("admins.pos.localhost")).toBe(false)

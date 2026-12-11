@@ -157,9 +157,9 @@ describe("the new-customer form", () => {
   })
 
   it("takes the base domain from the backend, not from the portal's own address", () => {
-    renderForm({ ...OPERATOR, baseDomain: "pos.optimumscs.com" })
+    renderForm({ ...OPERATOR, baseDomain: "pos.optimumscs.co.za" })
     fill({ "Address name": "acme-foods" })
-    expect(screen.getByText("https://acme-foods.pos.optimumscs.com")).toBeInTheDocument()
+    expect(screen.getByText("https://acme-foods.pos.optimumscs.co.za")).toBeInTheDocument()
   })
 
   it("no baseDomain from the backend: no preview, the format's hint stays", () => {
