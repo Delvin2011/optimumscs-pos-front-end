@@ -2,7 +2,7 @@
 # build: the pull requests' checks (checks.yml) and the image; no Azure access.
 # release: the GitHub environment `production` (the owner approves), signed in with OIDC (no secrets). It pushes
 # optimumscspos.azurecr.io/pos-frontend:<commit>, puts it on ca-pos-prod-frontend, waits for the new revision, then
-# checks /pos/login through Front Door. It never deploys templates; POS_FRONT_DOOR_ID is set by the infrastructure.
+# checks /portal/sign-in through Front Door. It never deploys templates; POS_FRONT_DOOR_ID is set by the infrastructure.
 name: release-prod
 
 on:
@@ -99,11 +99,12 @@ jobs:
           echo "::error::Revision $revision isn't running. Its logs: az containerapp logs show -g $RG -n $APP --revision $revision --container frontend"
           exit 1
 
-      # Through Front Door (the app answers 404 without our X-Azure-FDID): the POS sign-in page answers 200.
+      # Through Front Door (the app answers 404 without our X-Azure-FDID): the portal sign-in page answers 200 at the
+      # admin address (where /pos/login is rightly a 404).
       - name: Check through Front Door
         if: env.MODE == 'deploy' && env.SKIP_SMOKE != 'true'
         run: |
-          url="$SMOKE_BASE_URL/pos/login"
+          url="$SMOKE_BASE_URL/portal/sign-in"
           for _ in $(seq 1 10); do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url" || true)
             echo "  $url: $code"

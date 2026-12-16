@@ -94,6 +94,13 @@ describe("behind Front Door (Host is the container's address, X-Forwarded-Host t
   it("uses Host when X-Forwarded-Host is empty", () => {
     expect(via("", "/portal").status).toBe(404)
   })
+
+  // Front Door's probe: the container's own Host, perhaps no X-Forwarded-Host, no X-Azure-FDID.
+  it("answers the frontend probe's /pos/login", () => {
+    vi.stubEnv("POS_FRONT_DOOR_ID", "0f8e6a1c-2b3d-4e5f-8a9b-0c1d2e3f4a5b")
+    expect(passedOn(middleware(new NextRequest(`https://${CONTAINER}/pos/login`, { headers: { host: CONTAINER } })))).toBe(true)
+    vi.unstubAllEnvs()
+  })
 })
 
 describe("a customer's address", () => {

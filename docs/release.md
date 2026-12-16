@@ -20,8 +20,9 @@ First release: leave PROD_DEPLOY_MODE as build-only; after doc step 10, set it t
    environment): approve it.
 3. It pushes `optimumscspos.azurecr.io/pos-frontend:<commit>` (never `latest`; a tag already in the registry is
    never pushed again), updates the app, waits for the new revision to run, and checks that
-   `$SMOKE_BASE_URL/pos/login` answers 200 through Front Door. `SMOKE_BASE_URL` is an optional variable of the
-   `production` environment (default `https://admin.pos.optimumscs.co.za`).
+   `$SMOKE_BASE_URL/portal/sign-in` answers 200 through Front Door (the admin address serves only the portal).
+   `SMOKE_BASE_URL` is an optional variable of the `production` environment (default
+   `https://admin.pos.optimumscs.co.za`).
 4. The run's summary shows the image, the revision and the check's result.
 
 Until the domain is live, run it by hand with **skip-smoke**.
