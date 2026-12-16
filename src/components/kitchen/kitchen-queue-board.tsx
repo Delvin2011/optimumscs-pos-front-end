@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ChefHat, Clock3, Loader2, RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { isCustomerSuspended, whenNotSuspended } from "@/lib/customer-status";
 import { Button } from "@/components/ui/button";
+import { LOCALE_ZA } from "@/lib/locale";
 import { cn } from "@/lib/utils";
-import { columnShellClass, DONE_RETENTION_MS, statusPillClass } from "@/components/orders/status-visuals";
+import { columnShellClass, DONE_RETENTION_MS, doneRetentionNotice, statusPillClass } from "@/components/orders/status-visuals";
 import type { Station } from "@/lib/catalog";
 import { type OtherStation, stationChipClass, stationStatusLabel } from "@/lib/stations";
 
@@ -104,7 +106,7 @@ async function consumeSseResponse(
 
 function formatCreatedTime(value: string): string {
   try {
-    return new Date(value).toLocaleTimeString("en-ZA", {
+    return new Date(value).toLocaleTimeString(LOCALE_ZA, {
       hour: "2-digit",
       minute: "2-digit",
     });
@@ -278,6 +280,9 @@ export function KitchenQueueBoard() {
       let attempt = 0;
 
       while (!cancelled) {
+        // T1-3: no queue loads or stream while the customer is suspended; it picks up again when that ends.
+        if (isCustomerSuspended()) await whenNotSuspended();
+        if (cancelled) break;
         setConnectionState(attempt === 0 ? "connecting" : "reconnecting");
 
         const synced = await loadSnapshot();
@@ -512,7 +517,7 @@ export function KitchenQueueBoard() {
       </div>
 
       <div className="text-xs text-slate-500">
-        Done orders are kept here for 10 minutes. {lastSyncAt ? `Last resync: ${lastSyncAt.toLocaleTimeString("en-ZA")}` : ""}
+        {doneRetentionNotice()} {lastSyncAt ? `Last resync: ${lastSyncAt.toLocaleTimeString(LOCALE_ZA)}` : ""}
       </div>
     </div>
   );

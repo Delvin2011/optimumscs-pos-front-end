@@ -8,7 +8,7 @@ type Auth = NonNullable<ContextType<typeof AuthContext>>
 const fetchMock = vi.fn<typeof fetch>()
 
 function renderSignedIn(): () => Auth {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "admin@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "admin@x.co", role: "ADMIN" } }))
   let current: Auth | undefined
   function Probe() {
     current = useContext(AuthContext)
@@ -37,11 +37,11 @@ afterEach(() => {
 })
 
 describe("sign-out (POST /auth/logout)", () => {
-  it("clears the session first, then sends one POST /auth/logout with credentials and the access token (O2)", async () => {
+  it("clears the session first, then sends one POST /auth/logout with the access token (O2)", async () => {
     const auth = renderSignedIn()
     let storedWhenCalled: string | null = "not called"
     fetchMock.mockImplementation(async () => {
-      storedWhenCalled = localStorage.getItem("bar-talk.auth")
+      storedWhenCalled = localStorage.getItem("pos.auth")
       return new Response(null, { status: 204 })
     })
 
@@ -49,10 +49,10 @@ describe("sign-out (POST /auth/logout)", () => {
 
     expect(logoutCalls()).toHaveLength(1)
     const [url, init] = logoutCalls()[0]
-    expect(String(url)).toBe("http://localhost:8080/auth/logout")
-    expect(init).toMatchObject({ method: "POST", credentials: "include" })
-    // Not keepalive: a keepalive request needing a CORS preflight may be refused.
-    expect(init?.keepalive).toBeUndefined()
+    expect(String(url)).toBe("/api/auth/logout")
+    // keepalive: the sign-out reaches the server even if the page closes straight after (same origin, no preflight).
+    expect(init).toMatchObject({ method: "POST", keepalive: true })
+    expect(init?.credentials).toBeUndefined()
     expect(init?.body).toBeUndefined()
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer a.b.c")
     expect(storedWhenCalled).toBeNull()

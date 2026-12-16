@@ -20,7 +20,7 @@ beforeEach(() => {
   replace.mockReset()
   localStorage.clear()
   sessionStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "23", name: "Sipho", cashierId: 23 } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "23", name: "Sipho", cashierId: 23 } }))
   tillShiftAfterOpen = null
   let opened = false
   fetchMock.mockReset()

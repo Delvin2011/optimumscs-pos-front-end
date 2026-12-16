@@ -6,11 +6,11 @@ import { RequestTimeoutError } from "@/lib/net"
 
 type Auth = NonNullable<ContextType<typeof AuthContext>>
 
-const API = "http://localhost:8080"
+const API = "/api" // T1-0d: the API is /api on the page's own address
 const fetchMock = vi.fn<typeof fetch>()
 
 function renderSignedIn(): () => Auth {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
   let current: Auth | undefined
   function Probe() {
     current = useContext(AuthContext)
@@ -42,7 +42,7 @@ const expired = () => new Response(null, { status: 401 })
 
 function expectStillSignedIn(auth: () => Auth) {
   expect(auth().isAuthenticated).toBe(true)
-  expect(localStorage.getItem("bar-talk.auth")).not.toBeNull()
+  expect(localStorage.getItem("pos.auth")).not.toBeNull()
   expect(urls()).not.toContain(`${API}/auth/logout`)
 }
 

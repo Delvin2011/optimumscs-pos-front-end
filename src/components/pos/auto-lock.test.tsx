@@ -20,7 +20,7 @@ async function advance(ms: number) {
 }
 
 function renderSignedIn(idleLockMinutes = 2) {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "17", name: "Thandi", cashierId: 17 } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "17", name: "Thandi", cashierId: 17 } }))
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)
     if (url.endsWith("/pos/till-status")) {

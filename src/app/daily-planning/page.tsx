@@ -5,10 +5,10 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, Circle } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth"
-import { canManageMenu, canReviewMealStock } from "@/lib/roles"
+import { canManageMenu, canReviewMealStock, isAdminRole } from "@/lib/roles"
 import { AppSidebar } from "@/components/app-sidebar"
+import { BackOfficeBreadcrumb } from "@/components/back-office-breadcrumb"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -24,13 +24,15 @@ import { toast } from "@/hooks/use-toast"
 import { type CatalogGroup, type CategoryRef, canToggleOutToday } from "@/lib/catalog"
 import type { StockStatus } from "@/lib/light-meal-stock"
 import { formatZarCurrency } from "@/lib/utils"
+import { inactivePeriodMessage, unknownPeriodMessage } from "@/lib/meal-periods"
+import type { LocationKind } from "@/lib/locations"
 
 interface MealPeriod {
   id: number
   name: string
   startTime: string | null
   endTime: string | null
-  // Only plannable periods (Breakfast, Lunch) are planned. All Day items are always available.
+  // Only plannable periods (timed periods that accept set meals) are planned. All Day items are always available.
   plannable?: boolean
 }
 
@@ -94,7 +96,8 @@ interface TodayPlan {
 }
 
 // Admin view of the plan: every item regardless of status. /menu/today now only returns READY items (for the POS).
-const adminPlanPath = (date: string, periodName: string) => `/admin/daily-planning/${date}?period=${periodName.toUpperCase()}`
+// Periods are sent by name as GET /meal-periods gives it (matched ignoring case; contract T0-5 section 8).
+const adminPlanPath = (date: string, periodName: string) => `/admin/daily-planning/${date}?period=${encodeURIComponent(periodName)}`
 const mealOptionActualPath = (id: number) => `/admin/daily-options/${id}/actual`
 const componentStockActualPath = (id: number) => `/admin/daily-component-stock/${id}/actual`
 const mealOptionPath = (id: number) => `/admin/daily-options/${id}`
@@ -125,9 +128,19 @@ interface UncoveredPlanItemDto {
   components: Array<string | { name?: string }>
 }
 
+interface RequirementLocationDto {
+  id: number
+  name: string
+  kind: LocationKind
+  sortOrder: number
+}
+
 interface IngredientRequirementsResponseDto {
   requirements: IngredientRequirementDto[]
   uncovered?: UncoveredPlanItemDto[]
+  // T0-5d: currentStock is at the primary, kitchenStock at the production location.
+  primaryLocation?: RequirementLocationDto
+  productionLocation?: RequirementLocationDto
 }
 
 type PlanItemKind = "option" | "stock"
@@ -173,6 +186,8 @@ interface IngredientShortfallDto {
 
 interface ConfirmIngredientRequirementsResponseDto {
   shortfalls: IngredientShortfallDto[]
+  // Not in the contract yet (open question); shown when the server sends it.
+  stockRequestId?: number
 }
 
 type RequirementRow = IngredientRequirementDto & {
@@ -198,6 +213,10 @@ function parseError(body: unknown, fallback: string): string {
     if (fieldErrors.length > 0) return fieldErrors.join(" ")
   }
   return fallback
+}
+
+function errorCodeOf(body: unknown): string | null {
+  return body && typeof body === "object" && typeof (body as Record<string, unknown>).code === "string" ? ((body as Record<string, unknown>).code as string) : null
 }
 
 function toTodayPlan(body: Partial<TodayPlan>): TodayPlan {
@@ -264,6 +283,11 @@ function StatusBadge({ status }: { status: PlanItemStatus }) {
   return <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${className}`}>{label}</span>
 }
 
+// "A", "A and B", "A, B and C".
+function listNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
 function formatPeriodTime(value: string | null): string {
   if (!value) return "--:--"
   return value.slice(0, 5)
@@ -275,8 +299,11 @@ export default function DailyPlanningPage() {
 
   const [periods, setPeriods] = useState<MealPeriod[]>([])
   const [selectedPeriod, setSelectedPeriod] = useState<MealPeriod | null>(null)
-  // True when the server has periods that can't be planned (All Day), to explain where they went.
-  const [hasUnplannablePeriods, setHasUnplannablePeriods] = useState(false)
+  // Names of the periods that can't be planned (the All Day period), from GET /meal-periods, to explain where they went.
+  const [unplannableNames, setUnplannableNames] = useState<string[]>([])
+  // T0-8: whether GET /meal-periods has answered, so an empty list isn't mistaken for "still loading". A failed
+  // reload keeps the periods already shown; only a failed first load shows the error.
+  const [periodsStatus, setPeriodsStatus] = useState<"loading" | "loaded" | "error">("loading")
 
   // Meals the selected period can plan (GET /admin/meal-catalog?periodId=).
   const [mealCatalog, setMealCatalog] = useState<MealCatalogEntry[]>([])
@@ -320,6 +347,11 @@ export default function DailyPlanningPage() {
   const [confirmRequirementsError, setConfirmRequirementsError] = useState<string | null>(null)
   const [confirmRequirementsSuccess, setConfirmRequirementsSuccess] = useState<string | null>(null)
   const [requirementShortfalls, setRequirementShortfalls] = useState<IngredientShortfallDto[]>([])
+  // Names from the last requirements load: the issue sheet goes from the primary to the production location.
+  const [requirementLocations, setRequirementLocations] = useState<{ primary: string; production: string }>({
+    primary: "the primary location",
+    production: "the production location",
+  })
   // Planned items that request no ingredients. A warning, not an error: bought-in items (bread rolls) have no recipe
   // on purpose. Confirm needs an explicit acknowledgement while any are listed.
   const [uncoveredItems, setUncoveredItems] = useState<UncoveredPlanItemDto[]>([])
@@ -342,17 +374,31 @@ export default function DailyPlanningPage() {
   const fetchPeriods = useCallback(async () => {
     try {
       const res = await authFetch("/meal-periods")
-      if (!res.ok) return
+      if (!res.ok) {
+        setPeriodsStatus((current) => (current === "loaded" ? current : "error"))
+        return
+      }
       const data = (await res.json()) as MealPeriod[]
       // Older servers don't send plannable: treat those periods as plannable.
       const plannable = data.filter((period) => period.plannable !== false)
-      setHasUnplannablePeriods(plannable.length < data.length)
+      setUnplannableNames(data.filter((period) => period.plannable === false).map((period) => period.name))
       setPeriods(plannable)
-      if (plannable.length > 0) setSelectedPeriod(plannable[0])
+      setPeriodsStatus("loaded")
+      // Keep the selected period (by id) after a reload; the same object if nothing about it changed, so nothing reloads.
+      setSelectedPeriod((current) => {
+        const match = current ? plannable.find((period) => period.id === current.id) : undefined
+        if (match && match.name === current?.name && match.startTime === current?.startTime && match.endTime === current?.endTime) return current
+        return match ?? plannable[0] ?? null
+      })
     } catch {
-      // no-op
+      setPeriodsStatus((current) => (current === "loaded" ? current : "error"))
     }
   }, [authFetch])
+
+  const retryPeriods = () => {
+    setPeriodsStatus("loading")
+    void fetchPeriods()
+  }
 
   const fetchCatalogs = useCallback(async () => {
     try {
@@ -404,6 +450,12 @@ export default function DailyPlanningPage() {
       const res = await authFetch(adminPlanPath(todayISO(), period.name))
       const body = (await res.json().catch(() => null)) as Partial<TodayPlan> | unknown
       if (!res.ok || !body || typeof body !== "object") {
+        // MEAL_PERIOD_UNKNOWN: the period was renamed or deactivated elsewhere. Reload the periods; the reload keeps the
+        // selection by id, so a renamed period loads its plan again under the new name.
+        if (errorCodeOf(body) === "MEAL_PERIOD_UNKNOWN") {
+          void fetchPeriods()
+          throw new Error(unknownPeriodMessage(period.name))
+        }
         throw new Error(parseError(body, "Unable to load today's plan."))
       }
       setTodayPlan(toTodayPlan(body as Partial<TodayPlan>))
@@ -417,7 +469,7 @@ export default function DailyPlanningPage() {
     } finally {
       setPlanLoading(false)
     }
-  }, [authFetch])
+  }, [authFetch, fetchPeriods])
 
   // One summary request per period; a failed one just leaves that tab without a mark.
   const fetchAllPeriodProgress = useCallback(async (list: MealPeriod[]) => {
@@ -488,13 +540,21 @@ export default function DailyPlanningPage() {
     setConfirmRequirementsSuccess(null)
     setRequirementShortfalls([])
     try {
-      const res = await authFetch(`/admin/daily-planning/${todayISO()}/ingredient-requirements?period=${period.name.toUpperCase()}`)
+      const res = await authFetch(`/admin/daily-planning/${todayISO()}/ingredient-requirements?period=${encodeURIComponent(period.name)}`)
       const body = (await res.json().catch(() => null)) as IngredientRequirementsResponseDto | unknown
       if (!res.ok || !body) {
+        if (errorCodeOf(body) === "MEAL_PERIOD_UNKNOWN") {
+          void fetchPeriods()
+          throw new Error(unknownPeriodMessage(period.name))
+        }
         throw new Error(parseError(body, "Unable to load ingredient requirements."))
       }
       const response = body as IngredientRequirementsResponseDto
       const requirements = Array.isArray(response.requirements) ? response.requirements : []
+      setRequirementLocations({
+        primary: response.primaryLocation?.name ?? "the primary location",
+        production: response.productionLocation?.name ?? "the production location",
+      })
       setRequirementsRows(requirements.map((row) => ({ ...row, editedQuantity: String(row.calculatedQuantity), isEdited: false })))
       setUncoveredItems(Array.isArray(response.uncovered) ? response.uncovered : [])
       setUncoveredAcknowledged(false)
@@ -507,7 +567,7 @@ export default function DailyPlanningPage() {
     } finally {
       setRequirementsLoading(false)
     }
-  }, [authFetch])
+  }, [authFetch, fetchPeriods])
 
   useEffect(() => {
     if (isAuthenticated && canManageMenu(user?.role)) {
@@ -536,7 +596,7 @@ export default function DailyPlanningPage() {
   }, [todayPlan, planPeriodId])
 
   const selectedMeal = mealCatalog.find((meal) => String(meal.id) === selectedMealId)
-  // The picker grouped by subcategory (Breakfast, Lunch, ...), so items are easy to find. Nothing is hidden: any set meal
+  // The picker grouped by subcategory (as the catalogue sorts them), so items are easy to find. Nothing is hidden: any set meal
   // can be planned under any period. Meals not yet sorted sit under their own category's name (Set meals).
   const mealPickerGroups = useMemo(() => {
     const groups = new Map<string, { category: CategoryRef | null; meals: MealCatalogEntry[] }>()
@@ -613,6 +673,11 @@ export default function DailyPlanningPage() {
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as unknown
+        // T0-5b: the period was deactivated since the page loaded: say so in plain words and reload the periods.
+        if (errorCodeOf(body) === "MEAL_PERIOD_INACTIVE") {
+          void fetchPeriods()
+          throw new Error(inactivePeriodMessage(selectedPeriod.name))
+        }
         throw new Error(parseError(body, "Failed to add meal option."))
       }
       setSelectedMealId("")
@@ -644,6 +709,10 @@ export default function DailyPlanningPage() {
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as unknown
+        if (errorCodeOf(body) === "MEAL_PERIOD_INACTIVE") {
+          void fetchPeriods()
+          throw new Error(inactivePeriodMessage(selectedPeriod.name))
+        }
         throw new Error(parseError(body, "Failed to add component stock."))
       }
       setSelectedComponentId("")
@@ -693,12 +762,16 @@ export default function DailyPlanningPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          period: selectedPeriod.name.toUpperCase(),
+          period: selectedPeriod.name,
           adjustments,
         }),
       })
       const body = (await res.json().catch(() => null)) as ConfirmIngredientRequirementsResponseDto | unknown
       if (!res.ok || !body) {
+        if (errorCodeOf(body) === "MEAL_PERIOD_UNKNOWN") {
+          void fetchPeriods()
+          throw new Error(unknownPeriodMessage(selectedPeriod.name))
+        }
         throw new Error(parseError(body, "Unable to confirm ingredient requirements."))
       }
 
@@ -709,8 +782,16 @@ export default function DailyPlanningPage() {
       await loadIngredientRequirements(selectedPeriod)
       await fetchTodayPlan(selectedPeriod)
       setRequirementShortfalls(Array.isArray(response.shortfalls) ? response.shortfalls : [])
-      setConfirmRequirementsSuccess(`Ingredient requirements confirmed for ${selectedPeriod.name}. Stock was deducted from Kitchen.`)
-      toast({ title: "Ingredient requirements confirmed", description: response.shortfalls?.length ? `${response.shortfalls.length} shortfall warning(s) against Kitchen stock.` : `Requirements for ${selectedPeriod.name} were confirmed and deducted from Kitchen stock.` })
+      // Confirming only creates the ISSUE request (the issue sheet): stock moves when a stock admin approves it.
+      const { primary, production } = requirementLocations
+      const request = response.stockRequestId ? ` (request #${response.stockRequestId})` : ""
+      setConfirmRequirementsSuccess(`Issue sheet sent for approval: from ${primary} to ${production}${request}.`)
+      toast({
+        title: "Issue sheet sent for approval",
+        description: response.shortfalls?.length
+          ? `${response.shortfalls.length} ingredient(s) short at ${primary}.`
+          : `From ${primary} to ${production} for ${selectedPeriod.name}.`,
+      })
     } catch (err) {
       setConfirmRequirementsError(err instanceof Error ? err.message : "Unable to confirm ingredient requirements.")
     } finally {
@@ -783,6 +864,11 @@ export default function DailyPlanningPage() {
       })
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as unknown
+        if (errorCodeOf(body) === "MEAL_PERIOD_INACTIVE") {
+          void fetchPeriods()
+          const periodName = periods.find((period) => period.id === editTarget.mealPeriodId)?.name ?? selectedPeriod?.name ?? "This period"
+          throw new Error(inactivePeriodMessage(periodName))
+        }
         throw new Error(parseError(body, res.status === 404 ? "This item no longer exists. Refresh the plan." : "Unable to save the change."))
       }
       toast({ title: "Plan updated", description: `${editTarget.name} was updated.` })
@@ -860,15 +946,7 @@ export default function DailyPlanningPage() {
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden md:block">Admin</BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>Daily Planning</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            <BackOfficeBreadcrumb />
           </div>
         </header>
 
@@ -895,12 +973,44 @@ export default function DailyPlanningPage() {
                   </button>
                 )
               })}
-              {periods.length === 0 && <span className="px-3 py-1.5 text-sm text-muted-foreground animate-pulse">Loading periods…</span>}
+              {periods.length === 0 && periodsStatus === "loading" && (
+                <span className="px-3 py-1.5 text-sm text-muted-foreground animate-pulse">Loading periods…</span>
+              )}
             </div>
           </div>
-          {hasUnplannablePeriods && (
+          {periodsStatus === "error" && periods.length === 0 && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+              <p>Couldn&apos;t load meal periods.</p>
+              <Button size="sm" variant="outline" onClick={retryPeriods}>
+                Try again
+              </Button>
+            </div>
+          )}
+          {periodsStatus === "loaded" && periods.length === 0 && (
+            <div role="status" className="rounded-md border bg-muted/40 p-4 text-sm">
+              <p className="font-medium">
+                {unplannableNames.length === 0
+                  ? "No meal periods are set up yet."
+                  : `Only ${listNames(unplannableNames)} ${unplannableNames.length === 1 ? "is" : "are"} set up. Add a meal period for set meals to plan them.`}
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                {isAdminRole(user?.role) ? (
+                  <>
+                    Set them up in{" "}
+                    <Link href="/meal-periods" className="underline underline-offset-2 hover:text-foreground">
+                      Settings › Meal periods
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  "Ask a manager to set up meal periods."
+                )}
+              </p>
+            </div>
+          )}
+          {unplannableNames.length > 0 && (
             <p className="-mt-4 text-xs text-muted-foreground">
-              All Day meals and beverages are always available. Manage them in{" "}
+              Light meals ({unplannableNames.join(", ")}) and beverages are always available. Manage them in{" "}
               <Link href="/catalog" className="underline underline-offset-2 hover:text-foreground">Catalogue Management</Link>.
             </p>
           )}
@@ -1247,7 +1357,11 @@ export default function DailyPlanningPage() {
             </DialogHeader>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pt-2 pr-1">
-              <p className="text-sm text-muted-foreground">Calculated requirements are editable before confirmation. Edited rows are highlighted. Confirming deducts stock from Kitchen; shortfalls against Kitchen&apos;s stock warn, but do not block confirmation.</p>
+              <p className="text-sm text-muted-foreground">
+                Calculated requirements are editable before confirmation. Edited rows are highlighted. Confirming sends an issue sheet
+                from {requirementLocations.primary} to {requirementLocations.production} for approval; stock moves when a stock admin
+                approves it. Shortfalls at {requirementLocations.primary} warn, but do not block confirmation.
+              </p>
 
               {confirmRequirementsSuccess && (
                 <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{confirmRequirementsSuccess}</div>
@@ -1258,7 +1372,11 @@ export default function DailyPlanningPage() {
                   <p className="font-medium">Shortfalls detected after confirmation</p>
                   <div className="mt-2 space-y-1">
                     {requirementShortfalls.map((shortfall) => (
-                      <p key={shortfall.ingredientId}>{shortfall.name} is now {Math.abs(shortfall.resultingStock)} {shortfall.unit} short in Kitchen after allocating {shortfall.finalQuantity} {shortfall.unit}. Consider a GRV or stock transfer into Kitchen before service.</p>
+                      <p key={shortfall.ingredientId}>
+                        Short at {requirementLocations.primary}: {shortfall.name}, {Math.abs(shortfall.resultingStock)} {shortfall.unit} short after
+                        allocating {shortfall.finalQuantity} {shortfall.unit}. Receive a GRV into {requirementLocations.primary} before the issue
+                        sheet is approved.
+                      </p>
                     ))}
                   </div>
                 </div>
@@ -1331,7 +1449,8 @@ export default function DailyPlanningPage() {
                       <TableHead>Unit</TableHead>
                       <TableHead>Calculated</TableHead>
                       <TableHead>Final Quantity</TableHead>
-                      <TableHead>Kitchen Stock</TableHead>
+                      <TableHead>{requirementLocations.primary} stock</TableHead>
+                      <TableHead>{requirementLocations.production} stock</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1343,11 +1462,12 @@ export default function DailyPlanningPage() {
                         <TableCell>
                           <Input type="number" min="0" step="0.0001" value={row.editedQuantity} onChange={(event) => updateRequirementQuantity(row.ingredientId, event.target.value)} className={row.isEdited ? "border-blue-400 bg-blue-50" : ""} />
                         </TableCell>
+                        <TableCell className={row.isShort ? "font-medium text-amber-800" : ""}>{row.currentStock}</TableCell>
                         <TableCell>
                           <span className={row.isKitchenLow ? "font-medium text-amber-800" : ""}>{row.kitchenStock}</span>
                           {row.isKitchenLow && (
                             <p className="mt-1 text-xs text-amber-700">
-                              Kitchen stock low — an issue request from Main Store to Kitchen will be raised automatically.
+                              {requirementLocations.production} stock is low: the issue sheet requests it from {requirementLocations.primary}.
                             </p>
                           )}
                         </TableCell>

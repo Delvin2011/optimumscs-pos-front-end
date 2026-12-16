@@ -47,7 +47,7 @@ describe("refreshSnapshot", () => {
     expect(authFetch.mock.calls[0][1]?.cache).toBe("no-store")
   })
 
-  it("rebuilds the ETag from snapshotVersion when the header can't be read (not exposed by CORS)", async () => {
+  it("rebuilds the ETag from snapshotVersion when the header is missing (a gateway dropped it)", async () => {
     authFetch.mockResolvedValue(json(200, snapshotBody("9f2c")))
     await refreshSnapshot(authFetch)
     expect((await getSnapshot())?.etag).toBe('"9f2c"')

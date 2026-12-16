@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { columnShellClass, DONE_RETENTION_MS, statusPillClass } from "@/components/orders/status-visuals";
+import { apiFetch } from "@/lib/api-fetch";
+import { CustomerName } from "@/components/customer/customer-name";
+import { isCustomerSuspended, whenNotSuspended } from "@/lib/customer-status";
 
 type BoardStatus = "PENDING" | "IN_PROGRESS" | "DONE" | "COLLECTED" | "VOIDED" | "REFUNDED";
 
@@ -32,9 +35,6 @@ type BoardEntry = {
   removeAtMs?: number;
 };
 
-// No credentials here: /public/** is the one exception to "every API request includes credentials"
-// (agreed with the backend; the board runs on display screens, not tills).
-const API_BASE = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080";
 const RECONNECT_DELAY_MS = 2000;
 const KIOSK_RELOAD_MS = Number.parseInt(process.env.NEXT_PUBLIC_BOARD_RELOAD_MS ?? "14400000", 10);
 
@@ -166,7 +166,8 @@ export function PublicDisplayBoard() {
 
   const fetchSnapshot = useCallback(async (): Promise<boolean> => {
     try {
-      const response = await fetch(`${API_BASE}/public/board/today`, {
+      const response = await apiFetch("/public/board/today", {
+        timeoutMs: null,
         method: "GET",
         headers: {
           Accept: "application/json",
@@ -211,6 +212,9 @@ export function PublicDisplayBoard() {
 
     const run = async () => {
       while (!cancelled) {
+        // T1-3: nothing is loaded while the customer is suspended; it picks up again when that ends.
+        if (isCustomerSuspended()) await whenNotSuspended();
+        if (cancelled) break;
         const synced = await fetchSnapshot();
         if (!synced) {
           await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
@@ -221,7 +225,8 @@ export function PublicDisplayBoard() {
         streamControllerRef.current = controller;
 
         try {
-          const response = await fetch(`${API_BASE}/public/board/stream`, {
+          const response = await apiFetch("/public/board/stream", {
+            timeoutMs: null,
             method: "GET",
             headers: {
               Accept: "text/event-stream",
@@ -328,6 +333,7 @@ export function PublicDisplayBoard() {
     <main className="min-h-screen bg-slate-950 p-5 lg:p-8">
       <div className="mb-5 flex items-end justify-between">
         <div>
+          <CustomerName className="text-lg font-semibold text-slate-300" />
           <p className="text-xs uppercase tracking-[0.3em] text-slate-500">Live Order Board</p>
           <h1 className="mt-1 text-4xl font-black text-white lg:text-5xl">Now Serving</h1>
         </div>

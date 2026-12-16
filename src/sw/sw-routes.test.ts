@@ -5,7 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
 // Plain JavaScript (allowJs): routes.mjs is also inlined into public/sw.js.
-import { cacheKeyFor, classifyRequest, posPrecacheFiles, staleCaches } from "@/sw/routes.mjs"
+import { cacheKeyFor, classifyRequest, isNeverHandled, posPrecacheFiles, staleCaches } from "@/sw/routes.mjs"
 import { buildServiceWorker } from "../../scripts/build-sw.mjs"
 
 const ORIGIN = "https://pos.example.co.za"
@@ -66,6 +66,61 @@ describe("routing", () => {
     expect(cacheKeyFor("page", "/pos/")).toBe("/pos")
     expect(cacheKeyFor("rsc", "/pos")).toBe("/pos?__pos_rsc=1")
     expect(staleCaches(["pos-shell-a", "pos-shell-b", "other"], "b")).toEqual(["pos-shell-a"])
+  })
+
+  it.each([
+    ["the invite page", `${ORIGIN}/invite`, {}],
+    ["the invite page with a trailing slash", `${ORIGIN}/invite/`, {}],
+    ["the invite page's route data", `${ORIGIN}/invite?_rsc=abc`, { isNavigate: false, isRsc: true }],
+    ["invite lookup on the API", `${API}/auth/invites/lookup`, { method: "POST" }],
+    ["invite lookup on this origin, even as a GET", `${ORIGIN}/auth/invites/lookup`, {}],
+    ["invite accept on this origin", `${ORIGIN}/auth/invites/accept`, { method: "POST" }],
+  ])("never handles %s", (_, url, extra) => {
+    expect(classify(url, extra)).toBe("pass")
+  })
+
+  it("doesn't mistake a similar path for the invite page", () => {
+    expect(isNeverHandled("/invites-report")).toBe(false)
+    expect(isNeverHandled("/pos")).toBe(false)
+  })
+
+  // T1-0d: the API is /api on this origin, so the worker must leave it alone by rule, not by luck.
+  it.each([
+    ["the API root", `${ORIGIN}/api`, {}],
+    ["the API root with a trailing slash", `${ORIGIN}/api/`, {}],
+    ["health", `${ORIGIN}/api/health`, { isNavigate: false }],
+    ["an API path named like a POS page", `${ORIGIN}/api/pos`, {}],
+    ["an API path named like a POS page, as route data", `${ORIGIN}/api/pos?_rsc=x`, { isNavigate: false, isRsc: true }],
+    ["till status", `${ORIGIN}/api/pos/till-status`, { isNavigate: false }],
+    ["the offline snapshot", `${ORIGIN}/api/pos/offline/snapshot`, { isNavigate: false }],
+    ["offline sales", `${ORIGIN}/api/pos/offline/sales`, { method: "POST", isNavigate: false }],
+    ["the kitchen stream", `${ORIGIN}/api/kitchen/orders/stream`, { isNavigate: false }],
+    ["the bar stream", `${ORIGIN}/api/bar/orders/stream`, { isNavigate: false }],
+    ["the public board stream", `${ORIGIN}/api/public/board/stream`, { isNavigate: false }],
+    ["invite lookup", `${ORIGIN}/api/auth/invites/lookup`, { method: "POST", isNavigate: false }],
+  ])("never handles %s on this origin", (_, url, extra) => {
+    expect(classify(url, extra)).toBe("pass")
+  })
+
+  it("names the whole API as never handled, and nothing that merely starts with the letters", () => {
+    expect(isNeverHandled("/api/pos/till-status")).toBe(true)
+    expect(isNeverHandled("/api")).toBe(true)
+    expect(isNeverHandled("/apiary")).toBe(false)
+    expect(isNeverHandled("/api-docs")).toBe(false)
+  })
+
+  // T3-1: the vendor portal has no offline support.
+  it.each([
+    ["the portal", `${ORIGIN}/portal`, {}],
+    ["the portal's sign-in page", `${ORIGIN}/portal/sign-in`, {}],
+    ["the portal's route data", `${ORIGIN}/portal?_rsc=x`, { isNavigate: false, isRsc: true }],
+  ])("never handles %s", (_, url, extra) => {
+    expect(classify(url, extra)).toBe("pass")
+  })
+
+  it("names the portal as never handled, and nothing that merely starts with the letters", () => {
+    expect(isNeverHandled("/portal/not-authorised")).toBe(true)
+    expect(isNeverHandled("/portals")).toBe(false)
   })
 })
 
@@ -179,6 +234,27 @@ describe("the generated worker", () => {
     expect(await dispatch(scope, new Request(`${API}/health`))).toBeUndefined()
     expect(await dispatch(scope, navigate(`${ORIGIN}/inventory`))).toBeUndefined()
     expect(await dispatch(scope, new Request(`${ORIGIN}/pos`, { method: "POST", body: "x" }))).toBeUndefined()
+  })
+
+  it("never answers or caches the invite page or the invite calls", async () => {
+    const scope = await install(await generatedWorker(), online)
+    const before = Array.from(scope.stores.get("pos-shell-test-build")!.keys())
+    expect(await dispatch(scope, navigate(`${ORIGIN}/invite`))).toBeUndefined()
+    expect(await dispatch(scope, new Request(`${API}/auth/invites/lookup`, { method: "POST", body: "{}" }))).toBeUndefined()
+    expect(await dispatch(scope, new Request(`${ORIGIN}/auth/invites/accept`, { method: "POST", body: "{}" }))).toBeUndefined()
+    expect(Array.from(scope.stores.get("pos-shell-test-build")!.keys())).toEqual(before)
+  })
+
+  it("never answers or caches API calls on this origin (T1-0d), and lists /api in its source", async () => {
+    const source = await generatedWorker()
+    expect(source).toMatch(/const NEVER_HANDLED = \[[^\]]*"\/api"[^\]]*\]/)
+    const scope = await install(source, online)
+    const before = Array.from(scope.stores.get("pos-shell-test-build")!.keys())
+    expect(await dispatch(scope, new Request(`${ORIGIN}/api/pos/till-status`))).toBeUndefined()
+    expect(await dispatch(scope, new Request(`${ORIGIN}/api/kitchen/orders/stream`))).toBeUndefined()
+    expect(await dispatch(scope, navigate(`${ORIGIN}/api/pos`))).toBeUndefined()
+    expect(await dispatch(scope, new Request(`${ORIGIN}/api/pos/offline/sales`, { method: "POST", body: "{}" }))).toBeUndefined()
+    expect(Array.from(scope.stores.get("pos-shell-test-build")!.keys())).toEqual(before)
   })
 
   it("waits for SKIP_WAITING to activate, and then deletes older builds' caches", async () => {

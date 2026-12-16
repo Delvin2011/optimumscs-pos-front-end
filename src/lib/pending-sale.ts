@@ -8,7 +8,7 @@
 
 import { classifyError, isNoAnswer, parseRetryAfter, readErrorCode, type Failure } from "@/lib/net";
 
-export const PENDING_SALE_KEY = "bar-talk.pendingSale";
+export const PENDING_SALE_KEY = "pos.pendingSale";
 const COMPLETED_IDS_KEPT = 50;
 
 export type PendingSaleKind = "SALE" | "COMPLIMENTARY";

@@ -16,8 +16,10 @@ import { TillErrorCode, readSessionEnded, sessionEndedMessage, shiftOpenOnOtherT
 import { notifySessionEnding } from "@/lib/session-events";
 import { clearSnapshotAccounts } from "@/lib/offline/db";
 import { DeviceErrorCode, TILL_NOT_REGISTERED_MESSAGE } from "@/lib/devices";
-import { CONNECTION_MESSAGES, RequestTimeoutError, fetchWithTimeout, parseRetryAfter, timeoutFor } from "@/lib/net";
+import { CONNECTION_MESSAGES, RequestTimeoutError, parseRetryAfter } from "@/lib/net";
 import { reportConnectionSignal, signalForError, signalForResponse } from "@/lib/connection-signals";
+import { apiFetch } from "@/lib/api-fetch";
+import { customerAnswerOf } from "@/lib/customer-status";
 
 // timeoutMs overrides the default limit (15 s; 20 s for POST /orders; 5 s for /health).
 export type AuthFetchInit = RequestInit & { timeoutMs?: number };
@@ -89,26 +91,29 @@ type RefreshResult =
   | { kind: "unavailable"; error: unknown }
   | { kind: "unavailable"; response: Response };
 
-const AUTH_STORAGE_KEY = "bar-talk.auth";
-const AUTH_LOGOUT_MARKER_KEY = "bar-talk.auth.logged-out";
-const AUTH_API_BASE_URL = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080";
+const AUTH_STORAGE_KEY = "pos.auth";
+const AUTH_LOGOUT_MARKER_KEY = "pos.auth.logged-out";
 
 // Server sign-out (POST /auth/logout): deletes this browser's refreshToken cookie so the session can't come back
 // through /auth/refresh, and (O2 contract 8.4) ends the session the access token names; an expired token is
 // accepted. Always 204, safe to repeat; it never touches deviceToken (the till stays registered).
-// Awaited for at most 2 s and never retried. Not keepalive: browsers may refuse a keepalive request that needs a
-// CORS preflight, which the Authorization header does. If it fails, the server session ends by itself later.
+// Awaited for at most 2 s and never retried. keepalive: the request outlives the page, so closing the tab or
+// navigating away straight after signing out still ends the server session. Safe since T1-0d: the API is on this
+// origin, so the Authorization header needs no CORS preflight (a keepalive request that needs one could be refused),
+// and there is no body (keepalive allows 64 KB). The 2 s timeout still applies while the page is open. If the call
+// fails, the server session ends by itself later.
 const LOGOUT_TIMEOUT_MS = 2_000;
 // POST /pos/lock: at most 5 s, then the till is locked locally anyway.
 const LOCK_TIMEOUT_MS = 5_000;
 
 async function requestServerLogout(token: string | null): Promise<void> {
   try {
-    await fetchWithTimeout(
-      `${AUTH_API_BASE_URL}/auth/logout`,
-      { method: "POST", credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : undefined },
-      LOGOUT_TIMEOUT_MS,
-    );
+    await apiFetch("/auth/logout", {
+      method: "POST",
+      keepalive: true,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      timeoutMs: LOGOUT_TIMEOUT_MS,
+    });
   } catch {
     // Signing out never fails because of this call.
   }
@@ -117,11 +122,11 @@ async function requestServerLogout(token: string | null): Promise<void> {
 // True when the server answered the lock (204, or any 4xx: a 401 means the session had already ended).
 async function requestServerLock(token: string): Promise<boolean> {
   try {
-    const res = await fetchWithTimeout(
-      `${AUTH_API_BASE_URL}/pos/lock`,
-      { method: "POST", credentials: "include", headers: { Authorization: `Bearer ${token}` } },
-      LOCK_TIMEOUT_MS,
-    );
+    const res = await apiFetch("/pos/lock", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      timeoutMs: LOCK_TIMEOUT_MS,
+    });
     return res.status < 500;
   } catch {
     return false;
@@ -156,7 +161,6 @@ interface PinLoginPayload {
 }
 
 interface AuthContextValue {
-  apiBaseUrl: string;
   token: string | null;
   user: AuthUser | null;
   isAuthenticated: boolean;
@@ -348,12 +352,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setError(null);
 
     try {
-      const response = await fetch(`${AUTH_API_BASE_URL}/auth/login`, {
+      const response = await apiFetch("/auth/login", {
+        timeoutMs: null,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        credentials: "include",
         body: JSON.stringify({ email, password }),
       });
 
@@ -408,17 +412,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new PinLoginError(PIN_FORMAT_MESSAGE);
       }
 
-      const pinUrl = `${AUTH_API_BASE_URL}/auth/pin-login`;
-      const response = await fetchWithTimeout(
-        pinUrl,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ cashierId, pin }),
-        },
-        timeoutFor(pinUrl, "POST"),
-      );
+      const response = await apiFetch("/auth/pin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cashierId, pin }),
+      });
 
       // Before the body is read: readLoginBlock reads its own copy.
       const block = await readLoginBlock(response);
@@ -567,12 +565,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { kind: "ended" };
         }
 
-        const refreshUrl = `${AUTH_API_BASE_URL}/auth/refresh`;
-        const response = await fetchWithTimeout(
-          refreshUrl,
-          { method: "POST", credentials: "include" },
-          timeoutFor(refreshUrl, "POST"),
-        );
+        const response = await apiFetch("/auth/refresh", { method: "POST" });
 
         // Burst limit or a block: not a logout. Not retried before Retry-After; the caller decides what to show.
         if (response.status === 429) {
@@ -632,10 +625,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const authFetch = useCallback(
     async (path: string, init?: AuthFetchInit) => {
-      const isAbsoluteUrl = path.startsWith("http://") || path.startsWith("https://");
-      const url = isAbsoluteUrl ? path : `${AUTH_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
-      const { timeoutMs: requestedTimeout, ...requestInit } = init ?? {};
-      const timeoutMs = requestedTimeout ?? timeoutFor(url, requestInit.method);
+      // Backend paths only ("/orders"): apiFetch adds /api on this origin (T1-0d). No timeoutMs: timeoutFor's.
+      const url = path.startsWith("/") ? path : `/${path}`;
+      const { timeoutMs, ...requestInit } = init ?? {};
 
       const buildHeaders = (token: string | null) => {
         const headers = new Headers(requestInit.headers);
@@ -648,12 +640,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Every outcome is also a connection signal for the till's online/offline indicator.
       const execute = async (token: string | null) => {
         try {
-          const res = await fetchWithTimeout(
-            url,
-            { ...requestInit, headers: buildHeaders(token), credentials: "include" },
-            timeoutMs,
-          );
-          const signal = signalForResponse(res.status);
+          const res = await apiFetch(url, { ...requestInit, headers: buildHeaders(token), timeoutMs });
+          const signal = signalForResponse(res.status, customerAnswerOf(res));
           if (signal) reportConnectionSignal(signal);
           return res;
         } catch (err) {
@@ -737,7 +725,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      apiBaseUrl: AUTH_API_BASE_URL,
       token: state.token,
       user: state.user,
       isAuthenticated: Boolean(state.token) || state.user?.offline === true,

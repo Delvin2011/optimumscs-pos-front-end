@@ -1,5 +1,5 @@
 {
-  "name": "optiportal",
+  "name": "pos-frontend",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,9 +7,11 @@
     "build": "next build && node scripts/build-sw.mjs",
     "start": "next start",
     "lint": "next lint",
+    "check:build": "node scripts/check-build-no-backend.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:stack": "playwright test e2e/stack-cross-customer.spec.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.2",
@@ -31,13 +33,11 @@
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
     "idb": "^8.0.4",
-    "leaflet": "^1.9.4",
     "lucide-react": "^0.471.0",
     "next": "14.2.16",
+    "qrcode.react": "4.2.0",
     "react": "^18",
-    "react-day-picker": "^8.10.1",
     "react-dom": "^18",
-    "react-leaflet": "^4.2.0",
     "recharts": "^2.15.0",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7"

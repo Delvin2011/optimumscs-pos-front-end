@@ -10,7 +10,7 @@ import { onServerTimeChange, serverTimeOffsetMs, setServerTimeOffset } from "@/l
 import type { TillStatus } from "@/lib/till"
 import type { Shift } from "@/contexts/shift-context"
 
-export const OFFLINE_DB_NAME = "beacon-pos-offline"
+export const OFFLINE_DB_NAME = "pos-offline"
 export const OFFLINE_DB_VERSION = 1
 export const OPEN_TIMEOUT_MS = 3_000
 

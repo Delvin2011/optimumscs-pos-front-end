@@ -32,7 +32,7 @@ const reprinted: ReceiptPayload = {
 beforeEach(() => {
   localStorage.clear()
   resetReceiptSettingsCache()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)

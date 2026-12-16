@@ -15,9 +15,10 @@ import {
 import { ArrowUpDown } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth"
 import { canEditCatalog, canManageMenu, canReviewMealStock } from "@/lib/roles"
+import { CURRENCY_SYMBOL } from "@/lib/locale"
 import { AppSidebar } from "@/components/app-sidebar"
+import { BackOfficeBreadcrumb } from "@/components/back-office-breadcrumb"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -81,7 +82,7 @@ interface MealEntry {
   station?: Station
   // Always-available items only; clears itself at midnight.
   outToday?: boolean
-  // Light meals: warn when the Kitchen can make fewer than this many.
+  // Light meals: warn when the meal's source location can make fewer than this many.
   lowStockUnits?: number
   // null on set meals; NOT_TRACKED for beverages and light meals with no recipe.
   stockStatus?: StockStatus | null
@@ -1226,15 +1227,7 @@ function CatalogPageContent() {
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden md:block">Admin</BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>Catalog Management</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            <BackOfficeBreadcrumb />
           </div>
         </header>
 
@@ -1639,7 +1632,7 @@ function CatalogPageContent() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="b-price">Price (R, incl. VAT)</Label>
+                <Label htmlFor="b-price">Price ({CURRENCY_SYMBOL}, incl. VAT)</Label>
                 <Input id="b-price" type="number" min="0" step="0.01" value={beverageForm.price} onChange={(e) => setBeverageForm((prev) => ({ ...prev, price: e.target.value }))} placeholder="0.00" required />
               </div>
               <div className="space-y-1">
@@ -1950,7 +1943,7 @@ function CatalogPageContent() {
                     </span>
                   )}
                 </div>
-                {/* Only assignable && active nodes are selectable: "Set meals" itself and every subcategory (Set meals › Breakfast,
+                {/* Only assignable && active nodes are selectable: "Set meals" itself and every subcategory (Set meals › Mornings,
                     Light meals › Burgers, ...). A group row may be selectable and have children at the same time. */}
                 <Select value={mealForm.categoryId} onValueChange={(value) => setMealForm((prev) => ({ ...prev, categoryId: value }))}>
                   <SelectTrigger id="m-category">
@@ -1999,7 +1992,7 @@ function CatalogPageContent() {
                     onChange={(e) => setMealForm((prev) => ({ ...prev, lowStockUnits: e.target.value }))}
                     className="w-32"
                   />
-                  <p className="text-xs text-muted-foreground">Warn when the Kitchen can make fewer than this many.</p>
+                  <p className="text-xs text-muted-foreground">Warn when its source location can make fewer than this many.</p>
                 </div>
               )}
               <div className="space-y-2">

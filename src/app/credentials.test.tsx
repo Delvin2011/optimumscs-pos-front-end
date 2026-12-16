@@ -1,4 +1,5 @@
-// Every API request includes credentials so the till's deviceToken cookie is sent (WS1-1b), except /public/**.
+// On one origin the browser's default (same-origin) sends the till's deviceToken cookie and the refresh cookie
+// (WS1-1b, T1-0d), so no API request sets credentials; only the invite calls, /health and /public/branding say "omit".
 import { useContext, type ComponentType, type ContextType } from "react"
 import { act, render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -22,7 +23,7 @@ function json(status: number, body: unknown): Response {
 }
 
 function renderAuth(signedIn = false): () => Auth {
-  if (signedIn) localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co" } }))
+  if (signedIn) localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co" } }))
   let current: Auth | undefined
   function Probe() {
     current = useContext(AuthContext)
@@ -59,55 +60,55 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("credentials on every API request", () => {
-  it("authFetch includes credentials", async () => {
+describe("no API request sets credentials", () => {
+  it("authFetch", async () => {
     fetchMock.mockImplementation(async () => json(200, {}))
     const auth = renderAuth(true)
     await act(async () => {
       await auth().authFetch("/admin/devices")
     })
-    expect(initFor("/admin/devices")?.credentials).toBe("include")
+    expect(initFor("/admin/devices")?.credentials).toBeUndefined()
   })
 
-  it("password sign-in includes credentials", async () => {
+  it("password sign-in", async () => {
     const auth = renderAuth()
     await act(async () => {
       await auth().login({ email: "a@b.c", password: "secret1" }).catch(() => {})
     })
-    expect(initFor("/auth/login")?.credentials).toBe("include")
+    expect(initFor("/auth/login")?.credentials).toBeUndefined()
   })
 
-  it("PIN sign-in includes credentials", async () => {
+  it("PIN sign-in", async () => {
     const auth = renderAuth()
     await act(async () => {
       await auth().pinLogin({ cashierId: 1, pin: "123456" }).catch(() => {})
     })
-    expect(initFor("/auth/pin-login")?.credentials).toBe("include")
+    expect(initFor("/auth/pin-login")?.credentials).toBeUndefined()
   })
 
-  it("refresh includes credentials", async () => {
+  it("refresh", async () => {
     const auth = renderAuth(true)
     await act(async () => {
       await auth().authFetch("/orders")
     })
-    expect(initFor("/auth/refresh")?.credentials).toBe("include")
+    expect(initFor("/auth/refresh")?.credentials).toBeUndefined()
   })
 
   it.each<[string, ComponentType, string]>([
     ["POS cashier list", PosLoginPage, "/users/cashiers"],
     ["bar tiles", BarLoginPage, "/users/login-tiles?screen=BAR"],
     ["kitchen tiles", KitchenLoginPage, "/users/login-tiles?screen=KITCHEN"],
-  ])("the %s includes credentials", async (_name, Page, pathEnd) => {
+  ])("the %s", async (_name, Page, pathEnd) => {
     render(
       <AuthProvider>
         <Page />
       </AuthProvider>,
     )
     await act(async () => {})
-    expect(initFor(pathEnd)?.credentials).toBe("include")
+    expect(initFor(pathEnd)?.credentials).toBeUndefined()
   })
 
-  it("the public board does not (the /public/** exception)", async () => {
+  it("the public board", async () => {
     render(<PublicDisplayBoard />)
     await act(async () => {})
     expect(initFor("/public/board/today")?.credentials).toBeUndefined()

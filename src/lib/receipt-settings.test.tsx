@@ -81,7 +81,7 @@ function SettingsProbe() {
 
 describe("useReceiptSettings", () => {
   it("fetches once per sign-in, shared by every screen, and drops the cache on sign-out", async () => {
-    localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "t@x.co", role: "CASHIER" } }))
+    localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "t@x.co", role: "CASHIER" } }))
     fetchMock.mockImplementation(async (input) => {
       const url = String(input)
       if (url.endsWith("/pos/receipt-settings")) return new Response(JSON.stringify(filled), { status: 200 })

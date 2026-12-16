@@ -72,7 +72,7 @@ describe("status heartbeat", () => {
 
     const { init, body } = reports()[0]
     expect(init.method).toBe("POST")
-    expect(init.credentials).toBe("include")
+    expect(init.credentials).toBeUndefined()
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json")
     expect(new Headers(init.headers).has("Authorization")).toBe(false)
     expect(body).toEqual({ pendingCount: 0, pending: [], tillClockUtc: expect.stringMatching(/^2026-11-18T09:15:00\.\d{3}Z$/), appVersion: expect.any(String) })

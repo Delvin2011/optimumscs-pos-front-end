@@ -5,9 +5,11 @@ import { AppSidebar } from "@/components/app-sidebar"
 import { SidebarProvider } from "@/components/ui/sidebar"
 
 let role: string
+// On the item's own page, so its group (if the role sees it) is open.
+const pathname = "/sale-exceptions"
 const authFetch = vi.fn<(path: string) => Promise<Response>>()
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { name: "Ayanda", email: "a@x.co", role }, authFetch, logout: vi.fn() }) }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/dashboard" }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => pathname }))
 
 beforeEach(() => {
   authFetch.mockReset()

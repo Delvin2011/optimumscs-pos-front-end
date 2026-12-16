@@ -124,12 +124,12 @@ export default function RegisterTillPage() {
     const serial = normaliseSerial(form.serialNumber)
     const deviceName = detailString(err.details, "deviceName") ?? "another till"
     const deviceId = detailString(err.details, "deviceId")
-    const tillLink = { href: deviceId ? `/devices#device-${deviceId}` : "/devices", label: "Open Registered tills" }
+    const tillLink = { href: deviceId ? `/devices#device-${deviceId}` : "/devices", label: "Open Till registration" }
 
     switch (err.code) {
       case DeviceErrorCode.SERIAL_IN_USE:
         setProblem({
-          message: `Serial ${serial} is already registered as ${deviceName}. Revoke its browser (or the till) in Registered tills first.`,
+          message: `Serial ${serial} is already registered as ${deviceName}. Revoke its browser (or the till) in Till registration first.`,
           link: tillLink,
         })
         return
@@ -158,7 +158,7 @@ export default function RegisterTillPage() {
         const max = detailNumber(err.details, "maxActive")
         setProblem({
           message: `The maximum number of tills (${max ?? "allowed"}) is registered. Revoke one first.`,
-          link: { href: "/devices", label: "Open Registered tills" },
+          link: { href: "/devices", label: "Open Till registration" },
         })
         return
       }
@@ -221,7 +221,7 @@ export default function RegisterTillPage() {
       setRemoved(true)
     } catch (err) {
       if (err instanceof DeviceApiError && err.code === DeviceErrorCode.REAUTH_REQUIRED) {
-        setProblem({ message: `${REAUTH_MESSAGE} The registration can also be revoked later in Registered tills.` })
+        setProblem({ message: `${REAUTH_MESSAGE} The registration can also be revoked later in Till registration.` })
       } else {
         setProblem({ message: err instanceof Error ? err.message : "Unable to remove the registration." })
       }
@@ -279,7 +279,7 @@ export default function RegisterTillPage() {
               : `This browser is now registered as ${deviceLabel(outcome.device)}.`}
           </p>
           {outcome.unverified && (
-            <p className="text-sm">Couldn&apos;t confirm that this browser kept the till cookie. Check it in Registered tills.</p>
+            <p className="text-sm">Couldn&apos;t confirm that this browser kept the till cookie. Check it in Till registration.</p>
           )}
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={signOutToPos}>Sign out and return to the POS</Button>
@@ -323,7 +323,7 @@ export default function RegisterTillPage() {
         <div className="max-w-xl space-y-2 rounded-md border bg-muted/40 p-4">
           <p className="font-medium">This browser is registered as {registeredHere.device.name}.</p>
           <Link href="/devices" className="text-sm font-medium underline">
-            Open Registered tills
+            Open Till registration
           </Link>
         </div>
       ) : config ? (

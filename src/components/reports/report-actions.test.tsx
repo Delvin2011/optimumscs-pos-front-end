@@ -11,7 +11,7 @@ const signOff: ReportAction = { key: "signoff", label: "Sign off", method: "POST
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   fetchMock.mockReset()
   vi.stubGlobal("fetch", fetchMock)
 })

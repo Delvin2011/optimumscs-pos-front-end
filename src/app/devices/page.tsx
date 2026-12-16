@@ -375,10 +375,10 @@ export default function RegisteredTillsPage() {
     revokeTarget.device.credentials.filter((credential) => credential.status === "ACTIVE").length === 1
 
   return (
-    <DevicePageShell title="Registered tills">
+    <DevicePageShell title="Till registration">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">Registered tills</h1>
+          <h1 className="text-lg font-semibold">Till registration</h1>
           <p className="text-sm text-muted-foreground">POS tills and the browsers registered on them.</p>
         </div>
         <div className="flex flex-wrap gap-2">

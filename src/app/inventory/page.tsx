@@ -16,19 +16,15 @@ import {
 import { ArrowUpDown } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { canEditInventoryRecords, canManageInventory, canManageStockTakes } from "@/lib/roles";
+import { CURRENCY_SYMBOL } from "@/lib/locale";
+import { moneyOrDash } from "@/lib/money";
 import { AppSidebar } from "@/components/app-sidebar";
+import { BackOfficeBreadcrumb } from "@/components/back-office-breadcrumb";
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +59,6 @@ import {
   InvoiceCheckChip,
   PricesIncludeVatToggle,
   VatCodeSelect,
-  moneyOrDash,
 } from "@/components/inventory/grv-vat-controls";
 import {
   VAT_CODES,
@@ -77,6 +72,7 @@ import {
 } from "@/lib/grv-vat";
 import { LineItemSheet } from "@/components/inventory/line-item-sheet";
 import { useLocations } from "@/hooks/use-locations";
+import { formatStockByLocation, primaryStock, type StockAtLocation } from "@/lib/locations";
 import { useCountSheetCategories, type CountSheetCategoryDto } from "@/hooks/use-count-sheet-categories";
 import type { IngredientOption, LineItemSheetSubmitPayload } from "@/components/inventory/line-item-sheet-types";
 
@@ -95,11 +91,8 @@ type IngredientDto = {
   defaultVatCode?: VatCode;
 };
 
-type StockByLocationDto = {
-  locationId: number;
-  locationName: string;
-  stock: number;
-};
+// Every active location in display order, plus an inactive one while it still holds stock (marked).
+type StockByLocationDto = StockAtLocation;
 
 type IngredientStockDto = {
   totalStock: number;
@@ -325,7 +318,7 @@ function downloadTextFile(filename: string, content: string) {
 
 function formatStockCost(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
-  return `R ${value.toFixed(4).replace(".", ",")}`;
+  return `${CURRENCY_SYMBOL} ${value.toFixed(4).replace(".", ",")}`;
 }
 
 function parseError(body: unknown, fallback: string): string {
@@ -434,7 +427,7 @@ export default function InventoryPage() {
   const { isAuthenticated, isLoading: authLoading, user, authFetch } = useAuth();
   // Head Chefs can view inventory, but GRVs, direct waste and ingredient edits are Admin/Stock Admin only.
   const canEditRecords = canEditInventoryRecords(user?.role);
-  const { locations } = useLocations();
+  const { locations, primary } = useLocations();
   // This page is admin-only, so load inactive categories too: existing ingredients may still use them.
   const {
     categories: countSheetCategories,
@@ -1162,7 +1155,7 @@ export default function InventoryPage() {
           countSheetCategory:
             countSheetCategoryNames.get(ingredient.countSheetCategoryId) ?? ingredient.countSheetCategoryName ?? "—",
           totalStock: stock ? stock.totalStock : 0,
-          stockByLocation: stock?.byLocation.map((entry) => `${entry.locationName}: ${entry.stock}`).join(" · ") ?? "",
+          stockByLocation: stock ? formatStockByLocation(stock.byLocation) : "",
           lastMovementAt: stock?.lastMovementAt,
           defaultVatCode: ingredient.defaultVatCode ?? "STANDARD",
           active: ingredient.active,
@@ -1807,15 +1800,7 @@ export default function InventoryPage() {
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem className="hidden md:block">Admin</BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>Inventory</BreadcrumbPage>
-                </BreadcrumbItem>
-              </BreadcrumbList>
-            </Breadcrumb>
+            <BackOfficeBreadcrumb />
           </div>
         </header>
 
@@ -2025,6 +2010,7 @@ export default function InventoryPage() {
                   title="GRV"
                   requestType="GRV"
                   locationCount={0}
+                  headerInfo={primary ? [{ label: "Received into", value: primary.name }] : []}
                   extraFieldsConfig={[
                     { key: "invoiceNumber", label: "Invoice Number", kind: "text-input", required: true },
                     { key: "supplierName", label: "Supplier Name", kind: "text-input", required: true },
@@ -2252,10 +2238,8 @@ export default function InventoryPage() {
 
                 {stockTakeIngredientId && (
                   <div className="rounded-md bg-muted px-3 py-2 text-sm">
-                    Expected stock (Main Store):{" "}
-                    {ingredientStocks[Number(stockTakeIngredientId)]?.byLocation.find(
-                      (entry) => entry.locationName === "Main Store",
-                    )?.stock ?? 0}
+                    Expected stock ({primary?.name ?? "primary location"}):{" "}
+                    {primaryStock(ingredientStocks[Number(stockTakeIngredientId)]?.byLocation ?? []) ?? 0}
                   </div>
                 )}
 
@@ -3015,7 +2999,7 @@ export default function InventoryPage() {
         </Dialog>
 
         <Dialog open={grvBulkDialogOpen} onOpenChange={setGrvBulkDialogOpen}>
-          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
             <DialogHeader>
               <DialogTitle>Bulk Upload GRVs (CSV)</DialogTitle>
             </DialogHeader>
@@ -3024,6 +3008,7 @@ export default function InventoryPage() {
               <p className="text-muted-foreground">
                 Enter each invoice exactly as written. Rows sharing an Invoice Number become one GRV with several lines, and must
                 agree on supplier, Prices Include VAT and Invoice Total. The whole file is checked first: any error saves nothing.
+                {primary && ` Everything is received into ${primary.name}.`}
               </p>
 
               <div className="space-y-1">

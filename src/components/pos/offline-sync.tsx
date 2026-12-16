@@ -20,8 +20,6 @@ import { applyResults, buildBatch, retryDelayMs, sendBatch, type SyncStopReason 
 import { recordServerTime, serverNow } from "@/lib/offline/server-time"
 import { fetchTillStatus } from "@/lib/till"
 
-const API_BASE = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080"
-
 type SyncUiState =
   | { kind: "idle" }
   | { kind: "sending"; count: number }
@@ -32,7 +30,7 @@ const salesText = (count: number) => `${count} offline sale${count === 1 ? "" : 
 
 export const SYNC_STOP_MESSAGES: Record<SyncStopReason, string> = {
   DEVICE_NOT_REGISTERED:
-    "Offline sales can't be sent: this browser isn't a registered till. A manager must register it again on Registered tills. The sales are kept on this till.",
+    "Offline sales can't be sent: this browser isn't a registered till. A manager must register it again in Settings › Till registration. The sales are kept on this till.",
   INVALID_BATCH: "Offline sales couldn't be sent: the server couldn't read what the till sent. Call support. The sales are kept on this till.",
   PAYLOAD_TOO_LARGE: "Offline sales couldn't be sent: the batch was too large. Call support. The sales are kept on this till.",
   UNSUPPORTED_MEDIA_TYPE: "Offline sales couldn't be sent: the server refused the format. Call support. The sales are kept on this till.",
@@ -44,7 +42,7 @@ async function stillStopped(): Promise<SyncStopReason | null> {
   if (!stopped) return null
   if (stopped.reason === "DEVICE_NOT_REGISTERED") {
     try {
-      if ((await fetchTillStatus(API_BASE)).registered) {
+      if ((await fetchTillStatus()).registered) {
         await deleteMeta("syncStopped")
         return null
       }
@@ -61,7 +59,9 @@ async function stillStopped(): Promise<SyncStopReason | null> {
 }
 
 export function OfflineSync() {
-  const { isOnline } = useConnection()
+  // T1-3: nothing is sent while the customer is suspended; the outbox is kept as it is and sent when it ends.
+  const { isOnline: connected, suspended } = useConnection()
+  const isOnline = connected && !suspended
   const { entries } = useOutbox()
   const [state, setState] = useState<SyncUiState>({ kind: "idle" })
 
@@ -102,7 +102,7 @@ export function OfflineSync() {
         }
         setState({ kind: "sending", count: all.filter(isSendable).length })
 
-        const outcome = await sendBatch(API_BASE, batch)
+        const outcome = await sendBatch(batch)
         if (outcome.kind === "stop") {
           await setMeta("syncStopped", { reason: outcome.reason, at: new Date().toISOString(), appVersion: APP_VERSION })
           if (mountedRef.current) setState({ kind: "stopped", reason: outcome.reason })

@@ -5,11 +5,11 @@ import { AuthContext, AuthProvider } from "@/contexts/auth-context"
 
 type Auth = NonNullable<ContextType<typeof AuthContext>>
 
-const API = "http://localhost:8080"
+const API = "/api" // T1-0d: the API is /api on the page's own address
 const fetchMock = vi.fn<typeof fetch>()
 
 function renderSignedIn(): () => Auth {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
   let current: Auth | undefined
   function Probe() {
     current = useContext(AuthContext)
@@ -101,7 +101,7 @@ describe("authFetch on 401", () => {
     expect(await res.json()).toMatchObject({ code: "RATE_LIMITED", retryAfterSeconds: 30 })
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(auth().isAuthenticated).toBe(true)
-    expect(localStorage.getItem("bar-talk.auth")).not.toBeNull()
+    expect(localStorage.getItem("pos.auth")).not.toBeNull()
   })
 
   it("shares one refresh between parallel requests and gives each a readable 429", async () => {

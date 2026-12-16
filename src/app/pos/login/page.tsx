@@ -7,25 +7,25 @@ import { NumericKeypad } from "@/components/pos/numeric-keypad";
 import { ChevronLeft, User } from "lucide-react";
 import { DeviceNotRegisteredError, LoginBlockedError, PIN_LOGIN_FAILED_MESSAGE, PinLoginError } from "@/contexts/auth-context";
 import { fetchTillStatus, formatLocalTime, tillLabel, type TillStatus } from "@/lib/till";
+import { CustomerName } from "@/components/customer/customer-name";
 import { errorCode } from "@/lib/api-error";
 import { DeviceErrorCode, TILL_NOT_REGISTERED_MESSAGE } from "@/lib/devices";
 import { reauthLoginPath } from "@/lib/return-to";
 import { useLoginBlocks } from "@/hooks/use-login-blocks";
 import { LoginBlockBadge } from "@/components/pos/login-block-badge";
 import { PIN_FORMAT_MESSAGE, PIN_LENGTH, PIN_PATTERN } from "@/lib/pin";
-import { CONNECTION_MESSAGES, classifyError, fetchWithTimeout, isNoAnswer, messageForError, timeoutFor } from "@/lib/net";
+import { CONNECTION_MESSAGES, classifyError, isNoAnswer, messageForError } from "@/lib/net";
 import { useConnection } from "@/contexts/connection-context";
 import { useOfflineUnlock } from "@/hooks/use-offline-unlock";
 import { OfflineUnlockScreen } from "@/components/pos/offline-unlock-screen";
 import { saveUnlockVerifierAfterSignIn } from "@/lib/offline/unlock";
+import { apiFetch } from "@/lib/api-fetch";
 
 // Shape returned by GET /users/cashiers
 interface CashierSummary {
   id: number;
   name: string;
 }
-
-const API_BASE = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080";
 
 const CASHIERS_FAILED_MESSAGE = "Could not load the cashier list. Contact the administrator if this keeps happening.";
 
@@ -104,7 +104,7 @@ export default function PosLoginPage() {
     }
   }, [isAuthenticated, authLoading, router]);
 
-  // Fetch cashier list (no sign-in needed). Credentials send the till's deviceToken cookie: in `required`
+  // Fetch cashier list (no sign-in needed). The browser sends the till's deviceToken cookie: in `required`
   // mode the backend refuses this list from an unregistered browser.
   const loadCashiers = useCallback(() => {
     setCashiersLoading(true);
@@ -112,8 +112,7 @@ export default function PosLoginPage() {
     setTillNotRegistered(false);
     setCashiersUnreachable(false);
 
-    const cashiersUrl = `${API_BASE}/users/cashiers`;
-    fetchWithTimeout(cashiersUrl, { credentials: "include" }, timeoutFor(cashiersUrl))
+    apiFetch("/users/cashiers")
       .then(async (res) => {
         if (res.status === 403 && (await errorCode(res)) === DeviceErrorCode.NOT_REGISTERED) {
           setCashiers([]);
@@ -144,7 +143,7 @@ export default function PosLoginPage() {
 
   // On load (which covers arriving here after a lock or a sign-out) and after a refused sign-in.
   const loadTillStatus = useCallback(() => {
-    fetchTillStatus(API_BASE)
+    fetchTillStatus()
       .then((status) => {
         setTillStatus(status);
         // The server is reachable: send a lock that didn't get through.
@@ -286,6 +285,7 @@ export default function PosLoginPage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-10 bg-slate-950 p-8">
         <div className="text-center">
+          <CustomerName className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-slate-400" />
           <h1 className="text-3xl font-bold text-white">Who&apos;s working?</h1>
           <p className="mt-1 text-slate-400">Tap your name to continue</p>
           {tillStatus?.registered && (

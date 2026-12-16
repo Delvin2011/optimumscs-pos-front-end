@@ -4,15 +4,8 @@ import { useEffect, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { AppSidebar } from "@/components/app-sidebar"
+import { BackOfficeBreadcrumb } from "@/components/back-office-breadcrumb"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { canViewReports } from "@/lib/roles"
 
@@ -41,21 +34,7 @@ export function ReportsShell({ current, children }: { current?: string; children
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-2 h-4" />
-            <Breadcrumb>
-              <BreadcrumbList>
-                <BreadcrumbItem>
-                  {current ? <BreadcrumbLink href="/reports">Reports</BreadcrumbLink> : <BreadcrumbPage>Reports</BreadcrumbPage>}
-                </BreadcrumbItem>
-                {current && (
-                  <>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                      <BreadcrumbPage>{current}</BreadcrumbPage>
-                    </BreadcrumbItem>
-                  </>
-                )}
-              </BreadcrumbList>
-            </Breadcrumb>
+            <BackOfficeBreadcrumb current={current} />
           </div>
         </header>
         <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 pt-0">{children}</div>

@@ -47,11 +47,11 @@ const receiptLoads = () => fetchMock.mock.calls.filter(([input]) => String(input
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
   orderAnswers = []
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input, init) => {
-    const path = String(input).replace(/^https?:\/\/[^/]+/, "")
+    const path = String(input).replace(/^(?:https?:\/\/[^/]+)?\/api(?=\/)/, "")
     if (path === "/orders" && init?.method === "POST") {
       const answer = orderAnswers.length > 1 ? orderAnswers.shift()! : orderAnswers[0]
       return answer ? answer() : new Promise<Response>(() => {})
@@ -224,7 +224,7 @@ describe("O2: sessions and pending sales", () => {
   })
 
   it("a manager can finish another cashier's sale after confirming: the identical body is sent", async () => {
-    localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", name: "Boss", role: "ADMIN" } }))
+    localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", name: "Boss", role: "ADMIN" } }))
     const stored = storedSale("cashier:17", "Thandi")
     orderAnswers = [() => ok(order, 200, { "Idempotent-Replay": "true" })]
     renderTill()
@@ -246,7 +246,7 @@ describe("O2: sessions and pending sales", () => {
   })
 
   it("a cashier who isn't the owner can't send it", async () => {
-    localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "sipho@x.co", name: "Sipho", role: "CASHIER" } }))
+    localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "sipho@x.co", name: "Sipho", role: "CASHIER" } }))
     storedSale("cashier:17", "Thandi")
     renderTill()
 

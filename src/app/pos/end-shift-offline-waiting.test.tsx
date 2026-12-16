@@ -25,14 +25,14 @@ beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   localStorage.setItem(
-    "bar-talk.auth",
+    "pos.auth",
     JSON.stringify({ token: "a.b.c", user: { email: "17", name: "Thandi Mokoena", role: "CASHIER", cashierId: 17 } }),
   )
   outboxEntries = []
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input).replace(/^https?:\/\/[^/]+/, "")
+      const path = String(input).replace(/^(?:https?:\/\/[^/]+)?\/api(?=\/)/, "")
       if (path === "/shifts/open") {
         return json(200, {
           shiftId: 412,

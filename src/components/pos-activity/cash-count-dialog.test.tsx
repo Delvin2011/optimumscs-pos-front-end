@@ -17,7 +17,7 @@ const lastBody = () => JSON.parse(String(posts().at(-1)?.[1]?.body)) as Record<s
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   push.mockReset()
   answer = () => json(200, { id: 412 })
   fetchMock.mockReset()

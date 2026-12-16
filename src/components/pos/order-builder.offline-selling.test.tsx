@@ -80,7 +80,7 @@ beforeEach(async () => {
   resetReceiptSettingsCache()
   resetPrintSettingsSnapshot()
   localStorage.setItem(
-    "bar-talk.auth",
+    "pos.auth",
     JSON.stringify({ token: "a.b.c", user: { email: "t@x.co", name: "Thandi Mokoena", role: "CASHIER", cashierId: 17 } }),
   )
   await setMeta("offlineSince", "2026-11-18T10:00:00Z")

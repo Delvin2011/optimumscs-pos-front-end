@@ -29,7 +29,7 @@ function ShiftProbe() {
 }
 
 function renderPos() {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
   render(
     <AuthProvider>
       <ShiftProvider>

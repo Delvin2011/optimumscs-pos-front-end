@@ -54,11 +54,11 @@ const adjustmentBodies = () =>
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
   adjustmentAnswers = []
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input, init) => {
-    const path = String(input).replace(/^https?:\/\/[^/]+/, "")
+    const path = String(input).replace(/^(?:https?:\/\/[^/]+)?\/api(?=\/)/, "")
     if (path === "/orders" && init?.method === "POST") return ok(order, 201)
     if (path === "/orders/55/adjustments") {
       const answer = adjustmentAnswers.length > 1 ? adjustmentAnswers.shift()! : adjustmentAnswers[0]

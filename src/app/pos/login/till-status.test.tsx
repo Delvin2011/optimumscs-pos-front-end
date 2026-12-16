@@ -168,7 +168,7 @@ describe("signing in on a till with a shift", () => {
 describe("after the server ended the session", () => {
   it("shows the reason on the sign-in screen", async () => {
     statuses = [registered(shiftOf(true))]
-    localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "t@x", role: "CASHIER" } }))
+    localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "t@x", role: "CASHIER" } }))
     // Rendered signed in, so the page would go to /pos; the probe ends the session first.
     fetchMock.mockImplementation(async (input) => {
       const url = String(input)

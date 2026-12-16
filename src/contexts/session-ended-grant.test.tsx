@@ -48,7 +48,7 @@ beforeEach(async () => {
   localStorage.clear()
   sessionStorage.clear()
   // Signed in before the outage; the access token has expired since.
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "old.token", user: { email: "t@x.co", cashierId: 17, role: "CASHIER" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "old.token", user: { email: "t@x.co", cashierId: 17, role: "CASHIER" } }))
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)

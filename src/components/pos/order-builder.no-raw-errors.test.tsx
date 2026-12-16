@@ -20,7 +20,7 @@ const fetchMock = vi.fn<typeof fetch>()
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role: "CASHIER" } }))
   fetchMock.mockReset()
   fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))
   vi.stubGlobal("fetch", fetchMock)

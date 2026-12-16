@@ -10,7 +10,7 @@ type Auth = NonNullable<ContextType<typeof AuthContext>>
 const fetchMock = vi.fn<typeof fetch>()
 
 function renderSignedIn(): () => Auth {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "old.token.x", user: { email: "c@x" } }))
   let current: Auth | undefined
   function Probe() {
     current = useContext(AuthContext)

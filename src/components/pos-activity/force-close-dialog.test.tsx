@@ -21,7 +21,7 @@ const sentBody = () => JSON.parse(String(closeCalls()[0][1]?.body)) as Record<st
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   push.mockReset()
   closeAnswer = () => json(200, { id: 412, status: "CLOSED", forceClosed: true })
   fetchMock.mockReset()

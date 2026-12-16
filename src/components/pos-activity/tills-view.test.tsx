@@ -34,7 +34,7 @@ const rows: AdminTillRow[] = [
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   fetchMock.mockReset()
   fetchMock.mockImplementation(async () => new Response(JSON.stringify(rows), { status: 200 }))
   vi.stubGlobal("fetch", fetchMock)

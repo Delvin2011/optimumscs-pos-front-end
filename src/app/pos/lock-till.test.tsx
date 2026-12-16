@@ -44,7 +44,7 @@ beforeEach(() => {
   orderAnswer = () => new Promise(() => {})
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input, init) => {
-    const path = String(input).replace(/^https?:\/\/[^/]+/, "")
+    const path = String(input).replace(/^(?:https?:\/\/[^/]+)?\/api(?=\/)/, "")
     if (path === "/shifts/open") {
       return ok({
         shiftId: 412,
@@ -81,7 +81,7 @@ function SessionProbe() {
 }
 
 function renderPos(signedIn: typeof thandi = thandi) {
-  localStorage.setItem("bar-talk.auth", JSON.stringify(signedIn))
+  localStorage.setItem("pos.auth", JSON.stringify(signedIn))
   return render(
     <AuthProvider>
       <ConnectionProvider>

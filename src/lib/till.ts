@@ -1,7 +1,7 @@
 // Tills, per-till shifts and POS sessions (O2). Contract: docs/2026-11-17-o2-tills-shifts-api-contract.md (POS_BE).
 // Branch on error `code` only; the server's `error` text is never used to decide anything.
 
-import { fetchWithTimeout, timeoutFor } from "@/lib/net"
+import { apiFetch } from "@/lib/api-fetch"
 
 export const TillErrorCode = {
   SESSION_ENDED: "SESSION_ENDED",
@@ -43,10 +43,16 @@ export function sessionEndedMessage(reason: string | null | undefined): string {
   return (reason && SESSION_ENDED_MESSAGES[reason as SessionEndReason]) || SESSION_ENDED_MESSAGES.EXPIRED
 }
 
-// A 401 SESSION_ENDED, read from a copy of the response: its reason, or null when it is any other response.
+// T1-8: a credential refused because it belongs to another customer (another address). Ends the session as
+// SESSION_ENDED does, with no reason ("Your session has expired…").
+export const TENANT_MISMATCH = "TENANT_MISMATCH"
+
+// A 401 SESSION_ENDED (or TENANT_MISMATCH), read from a copy of the response: its reason, or null when it is any
+// other response.
 export async function readSessionEnded(res: Response): Promise<{ reason: string | null } | null> {
   if (res.status !== 401) return null
   const body = (await res.clone().json().catch(() => null)) as { code?: unknown; details?: { reason?: unknown } } | null
+  if (body?.code === TENANT_MISMATCH) return { reason: null }
   if (body?.code !== TillErrorCode.SESSION_ENDED) return null
   return { reason: typeof body.details?.reason === "string" ? body.details.reason : null }
 }
@@ -96,10 +102,9 @@ export const DEFAULT_WARN_OFFLINE_HOURS = 5
 
 const positiveOr = (value: unknown, fallback: number) => (typeof value === "number" && value > 0 ? value : fallback)
 
-// Public: credentials send the deviceToken cookie. Throws on no answer or a non-2xx.
-export async function fetchTillStatus(apiBase: string): Promise<TillStatus> {
-  const url = `${apiBase}/pos/till-status`
-  const res = await fetchWithTimeout(url, { credentials: "include", cache: "no-store" }, timeoutFor(url))
+// Public: the browser sends the deviceToken cookie. Throws on no answer or a non-2xx.
+export async function fetchTillStatus(): Promise<TillStatus> {
+  const res = await apiFetch("/pos/till-status", { cache: "no-store" })
   if (!res.ok) throw new Error(`till-status ${res.status}`)
   const body = (await res.json()) as Partial<TillStatus>
   return {

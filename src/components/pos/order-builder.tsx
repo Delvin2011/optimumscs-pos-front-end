@@ -485,7 +485,8 @@ export function PosOrderBuilder({
   const { authFetch, user, logout } = useAuth();
   const { shift, refetch: refetchShift } = useShift();
   // Selling offline is not part of O1: Confirm waits for the connection; the cart is kept.
-  const { isOnline } = useConnection();
+  // T1-3: a suspended customer never sells offline (the till isn't offline; the full-page message covers it).
+  const { isOnline, suspended } = useConnection();
   const [shiftClosedWhileSelling, setShiftClosedWhileSelling] = useState(false);
 
   const [periods, setPeriods] = useState<MealPeriod[]>([]);
@@ -497,6 +498,8 @@ export function PosOrderBuilder({
   // The period whose menu is on screen and when it last loaded. A failed refresh of the SAME period keeps it
   // and marks it stale; a different period that fails to load is cleared, so items never show under the wrong tab.
   const menuPeriodRef = useRef<string | null>(null);
+  // The period name already reloaded for after MEAL_PERIOD_UNKNOWN, so a second refusal for it can't loop.
+  const unknownReloadRef = useRef<string | null>(null);
   const beveragesLoadedRef = useRef(false);
   const [menuUpdatedAt, setMenuUpdatedAt] = useState<Date | null>(null);
   const [menuStale, setMenuStale] = useState(false);
@@ -517,7 +520,7 @@ export function PosOrderBuilder({
   const { entries: outboxEntries } = useOutbox();
   // O4: offline and allowed to sell: the snapshot's tiles, even over a live menu loaded earlier (going offline
   // mid-shift). Back online, the live menu again. O3's rule stands online: a live menu is never replaced.
-  const sellingOffline = !isOnline && todaySnapshot !== null && offlineCheckout.selling.kind === "selling";
+  const sellingOffline = !isOnline && !suspended && todaySnapshot !== null && offlineCheckout.selling.kind === "selling";
   const menuFromSnapshot = (liveMenuFailed && todaySnapshot !== null) || sellingOffline;
   const readOnlyCopy = menuFromSnapshot && !sellingOffline;
   const offlineActive = !isOnline && todaySnapshot !== null;
@@ -757,9 +760,12 @@ export function PosOrderBuilder({
       return;
     }
 
+    // Keep the chosen period if it is still there (a rename keeps its id); otherwise the one open now.
     const now = nowTimeHHMMSS();
     const active = payload.find((p) => isWithinPeriod(p.startTime, p.endTime, now));
-    setSelectedPeriodId(active?.id ?? payload[0].id);
+    setSelectedPeriodId((current) =>
+      current !== null && payload.some((p) => p.id === current) ? current : (active?.id ?? payload[0].id),
+    );
   }, [authFetch]);
 
   // silent: refresh in the background (tab refocus, after an order error) without the loading placeholder.
@@ -768,23 +774,33 @@ export function PosOrderBuilder({
       if (!silent) setIsLoadingMenu(true);
       setMenuError(null);
       try {
-        const res = await authFetch(`/menu/today?period=${periodName.toUpperCase()}`);
+        // The period's name as GET /meal-periods gives it (matched ignoring case); never a code made from it.
+        const res = await authFetch(`/menu/today?period=${encodeURIComponent(periodName)}`);
         const payload = (await res.json().catch(() => null)) as MenuTodayResponse | null;
 
         if (!res.ok || !payload) {
+          // MEAL_PERIOD_UNKNOWN: the period was renamed or deactivated. Reload the periods once per name, which loads
+          // the menu again under the new name; a second refusal for the same name shows the error instead of looping.
+          const code = payload && typeof payload === "object" ? (payload as { code?: unknown }).code : undefined;
+          if (code === "MEAL_PERIOD_UNKNOWN" && unknownReloadRef.current !== periodName) {
+            unknownReloadRef.current = periodName;
+            void loadPeriods().catch(() => setMenuError(parseMessage(payload, "Unable to load today's menu.")));
+            return;
+          }
           throw new Error(parseMessage(payload, "Unable to load today's menu."));
         }
+        unknownReloadRef.current = null;
 
         setMenu({
           options: Array.isArray(payload.options) ? payload.options : [],
           availableExtras: Array.isArray(payload.availableExtras) ? payload.availableExtras : [],
         });
-        menuPeriodRef.current = periodName.toUpperCase();
+        menuPeriodRef.current = periodName;
         setMenuUpdatedAt(new Date());
         setMenuStale(false);
         setLiveMenuFailed(false);
       } catch (err) {
-        if (menuPeriodRef.current === periodName.toUpperCase()) {
+        if (menuPeriodRef.current === periodName) {
           // Keep what's on screen; the server still refuses anything that has sold out.
           setMenuStale(true);
         } else {
@@ -797,7 +813,7 @@ export function PosOrderBuilder({
         setIsLoadingMenu(false);
       }
     },
-    [authFetch],
+    [authFetch, loadPeriods],
   );
 
   // GET /menu/today with no period: every open period, light meals and beverages. Beverages have no period.

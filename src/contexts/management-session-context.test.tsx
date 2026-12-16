@@ -22,7 +22,7 @@ function Trigger() {
 }
 
 function renderSignedIn() {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "c@x", cashierId: 4 } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "c@x", cashierId: 4 } }))
   render(
     <AuthProvider>
       <ManagementSessionProvider>

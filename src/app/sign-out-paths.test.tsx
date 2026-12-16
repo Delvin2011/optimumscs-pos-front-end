@@ -54,7 +54,7 @@ const logoutCalls = () =>
   fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith("/auth/logout") && init?.method === "POST")
 
 function signIn(role: string) {
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "me@x.co", name: "Me", role } }))
 }
 
 function renderPage(Page: ComponentType) {
@@ -101,8 +101,8 @@ describe("sign-out buttons call POST /auth/logout", () => {
     })
 
     expect(logoutCalls()).toHaveLength(1)
-    expect(logoutCalls()[0][1]).toMatchObject({ credentials: "include" })
-    expect(localStorage.getItem("bar-talk.auth")).toBeNull()
+    expect(logoutCalls()[0][1]?.credentials).toBeUndefined()
+    expect(localStorage.getItem("pos.auth")).toBeNull()
     expect(replace).toHaveBeenCalledWith(destination)
   })
 })
@@ -123,7 +123,7 @@ describe("automatic sign-outs call POST /auth/logout", () => {
 })
 
 describe("after sign-out the POS still works as a registered till", () => {
-  it("keeps the till cookie and loads the cashier tiles with credentials", async () => {
+  it("keeps the till cookie and loads the cashier tiles", async () => {
     document.cookie = "deviceToken=till-1; path=/"
     signIn("CASHIER")
     renderPage(PosMainPage)
@@ -137,7 +137,7 @@ describe("after sign-out the POS still works as a registered till", () => {
 
     expect(await screen.findByRole("button", { name: /Ann Lee/ })).toBeInTheDocument()
     const listCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/users/cashiers"))
-    expect(listCall?.[1]).toMatchObject({ credentials: "include" })
+    expect(listCall?.[1]?.credentials).toBeUndefined()
     document.cookie = "deviceToken=; path=/; max-age=0"
   })
 })

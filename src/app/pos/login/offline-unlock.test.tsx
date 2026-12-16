@@ -99,7 +99,7 @@ describe("offline unlock", () => {
     expect(auth?.token).toBeNull()
     expect(auth?.user).toMatchObject({ cashierId: 17, name: "Thandi Mokoena", offline: true })
     // Never saved: a reload asks for the PIN again.
-    expect(localStorage.getItem("bar-talk.auth")).toBeNull()
+    expect(localStorage.getItem("pos.auth")).toBeNull()
   })
 
   it("a wrong PIN says how many tries are left", async () => {

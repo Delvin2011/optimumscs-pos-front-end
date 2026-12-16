@@ -41,8 +41,6 @@ import { signedInUserId } from "@/lib/offline/signed-in-user"
 import { SNAPSHOT_REFRESH_MS, refreshSnapshot } from "@/lib/offline/snapshot-sync"
 import { fetchTillStatus, type TillStatus } from "@/lib/till"
 
-const API_BASE = process.env.NEXT_PUBLIC_AUTH_API_URL ?? "http://localhost:8080"
-
 export interface OfflineContextValue {
   // The last till-status answer; null until one arrives (e.g. a reload while offline).
   tillStatus: TillStatus | null
@@ -63,7 +61,9 @@ export { signedInUserId }
 export function OfflineProvider({ children }: { children: ReactNode }) {
   const { authFetch, user, isAuthenticated, endOfflineSession } = useAuth()
   const { shift } = useShift()
-  const { isOnline } = useConnection()
+  // T1-3: no till status, grant or snapshot calls while the customer is suspended; what is stored is kept.
+  const { isOnline: connected, suspended } = useConnection()
+  const isOnline = connected && !suspended
 
   const [tillStatus, setTillStatus] = useState<TillStatus | null>(null)
   const [storage, setStorage] = useState<StorageStatus>(offlineStorageStatus())
@@ -94,7 +94,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
     let status: TillStatus
     try {
-      status = await fetchTillStatus(API_BASE)
+      status = await fetchTillStatus()
     } catch {
       return // No answer: keep everything.
     }
@@ -226,8 +226,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   // D13: back online during an offline unlock: the normal server sign-in applies again.
   useEffect(() => {
-    if (isOnline && user?.offline) endOfflineSession()
-  }, [isOnline, user, endOfflineSession])
+    if (connected && user?.offline) endOfflineSession()
+  }, [connected, user, endOfflineSession])
 
   // Sign-in or resume.
   useEffect(() => {

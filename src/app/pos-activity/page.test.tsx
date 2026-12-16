@@ -7,6 +7,7 @@ import PosActivityPage from "@/app/pos-activity/page"
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/pos-activity",
 }))
 vi.mock("@/components/app-sidebar", () => ({ AppSidebar: () => null }))
 vi.mock("@/components/ui/sidebar", () => ({
@@ -31,7 +32,7 @@ const shiftRow = (overrides: Record<string, unknown>) => ({
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem("bar-talk.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
+  localStorage.setItem("pos.auth", JSON.stringify({ token: "a.b.c", user: { email: "boss@x.co", role: "ADMIN" } }))
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input) => {
     const url = String(input)
