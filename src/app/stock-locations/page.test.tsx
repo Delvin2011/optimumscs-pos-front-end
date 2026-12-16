@@ -32,6 +32,12 @@ const calls = (method: string, prefix = "/admin/locations") =>
 const bodyOf = (call: [string, RequestInit?]) => JSON.parse(String(call[1]?.body)) as Record<string, unknown>
 const row = (id: number) => screen.getByTestId(`location-${id}`)
 const dialog = () => screen.getByRole("dialog")
+// The button is drawn disabled while the list loads, and a click on it then does nothing: wait until it is enabled.
+const openAddForm = async () => {
+  const add = await screen.findByRole("button", { name: "Add location" })
+  await waitFor(() => expect(add).toBeEnabled())
+  fireEvent.click(add)
+}
 
 beforeEach(() => {
   replace.mockReset()
@@ -89,7 +95,7 @@ describe("the list", () => {
 describe("add and rename", () => {
   it("adds a secondary location and reloads", async () => {
     render(<StockLocationsPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Add location" }))
+    await openAddForm()
     fireEvent.change(within(dialog()).getByLabelText("Name"), { target: { value: "  Pastry Room " } })
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add location" }))
     await waitFor(() => expect(calls("POST")).toHaveLength(1))
@@ -100,7 +106,7 @@ describe("add and rename", () => {
 
   it("checks the name before sending", async () => {
     render(<StockLocationsPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Add location" }))
+    await openAddForm()
     fireEvent.change(within(dialog()).getByLabelText("Name"), { target: { value: "x".repeat(51) } })
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add location" }))
     expect(await within(dialog()).findByText("At most 50 characters.")).toBeInTheDocument()
@@ -138,7 +144,7 @@ describe("add and rename", () => {
   it("explains the maximum on create, with the setting to change", async () => {
     answer = (path, method) => (path === "/admin/locations" && method === "POST" ? errorResponse(409, "LOCATION_LIMIT_REACHED", { maxActive: 3, active: 3 }) : null)
     render(<StockLocationsPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Add location" }))
+    await openAddForm()
     fireEvent.change(within(dialog()).getByLabelText("Name"), { target: { value: "Pastry Room" } })
     fireEvent.click(within(dialog()).getByRole("button", { name: "Add location" }))
     expect(await within(dialog()).findByText("This site can have at most 3 active locations, the primary included. Deactivate one first.")).toBeInTheDocument()
