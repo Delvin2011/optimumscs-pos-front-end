@@ -23,7 +23,16 @@ export function portalCustomerPage(slug: string): string {
 // The backend's sign-in with Microsoft (Entra ID); ?fresh=true asks Microsoft for the account again.
 export const PORTAL_SIGN_IN_API = "/portal/oauth2/authorization/entra"
 
-/** The Host header (name, optional port) names the portal's address. */
+/**
+ * The address the browser used. Front Door sends the container's own address as Host (Container Apps routes by it)
+ * and the browser's in X-Forwarded-Host, overwriting any value the client sent; Caddy sends the same in both. If a
+ * proxy after Front Door appends another value, Front Door's is still the first.
+ */
+export function addressUsed(headers: Headers): string | null {
+  return headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host")
+}
+
+/** The address (name, optional port) is the portal's. */
 export function isPortalHost(host: string | null | undefined): boolean {
   if (!host) return false
   return host.split(":")[0].split(".")[0].toLowerCase() === PORTAL_HOST_LABEL

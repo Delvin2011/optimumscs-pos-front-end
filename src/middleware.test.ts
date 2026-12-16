@@ -63,6 +63,39 @@ describe("the portal's address", () => {
   )
 })
 
+describe("behind Front Door (Host is the container's address, X-Forwarded-Host the browser's)", () => {
+  const CONTAINER = "pos-frontend.kindhill-1a2b3c4d.southafricanorth.azurecontainerapps.io"
+  const via = (forwardedHost: string, path: string) =>
+    middleware(
+      new NextRequest(`http://localhost:3000${path}`, {
+        headers: { host: CONTAINER, "x-forwarded-host": forwardedHost, "x-forwarded-proto": "https" },
+      }),
+    )
+
+  it("serves the portal at admin.pos.optimumscs.co.za and sends / to /portal there", () => {
+    expect(passedOn(via("admin.pos.optimumscs.co.za", "/portal"))).toBe(true)
+    const response = via("admin.pos.optimumscs.co.za", "/")
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toBe("https://admin.pos.optimumscs.co.za/portal")
+    expect(via("admin.pos.optimumscs.co.za", "/pos/login").status).toBe(404)
+  })
+
+  it("serves the customer app at a customer's address, and not the portal", () => {
+    expect(passedOn(via("demo.pos.optimumscs.co.za", "/"))).toBe(true)
+    expect(via("demo.pos.optimumscs.co.za", "/portal").status).toBe(404)
+  })
+
+  // Front Door overwrites a client's X-Forwarded-Host; a second value can only come from a proxy after it.
+  it("takes the first of two values (Front Door's)", () => {
+    expect(passedOn(via("admin.pos.optimumscs.co.za, demo.pos.optimumscs.co.za", "/portal"))).toBe(true)
+    expect(via("demo.pos.optimumscs.co.za, admin.pos.optimumscs.co.za", "/portal").status).toBe(404)
+  })
+
+  it("uses Host when X-Forwarded-Host is empty", () => {
+    expect(via("", "/portal").status).toBe(404)
+  })
+})
+
 describe("a customer's address", () => {
   it.each([
     "/portal",

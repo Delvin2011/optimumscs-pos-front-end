@@ -186,7 +186,7 @@ The OptimumSCS operators' portal is a separate route group in this same app and 
 who is an operator are the backend's (its `docs/2026-11-30-operator-sign-in.md`); the frontend only decides what is
 shown where. The portal has no customer branding, no offline support and no service worker.
 
-**Which address is the portal's.** The Host header's first label is `admin` (`src/lib/portal.ts`). The backend
+**Which address is the portal's.** The first label of the address the browser used is `admin` (`src/lib/portal.ts`). The backend
 reserves `admin` (among its reserved names) as a customer name, so no customer can have that address.
 `src/middleware.ts` decides, before any page renders:
 
@@ -195,9 +195,13 @@ reserves `admin` (among its reserved names) as a customer name, so no customer c
 | The portal's (`admin.…`) | `/portal` and below (T3-3: `/portal/customers/…`, `/portal/audit`), `/portal/sign-in`, `/portal/not-authorised`; `/` redirects to `/portal`; the built files (`/_next/…`) and `/icon.svg`; `/api/*` (only under `npm run dev`: Caddy and Front Door send it to the backend first) | Everything else: every customer screen, `/sw.js` |
 | A customer's | Everything as before | `/portal` and below |
 
-The `/` redirect names the Host header and `X-Forwarded-Proto`: the standalone server's own request URL names
-`localhost`, not the address the browser used. **Front Door must forward the original Host header** (and set
-`X-Forwarded-Proto`), as Caddy does; otherwise the portal's address would show the customer app (T1-0b).
+The address the browser used is the first value of `X-Forwarded-Host`, else the Host header. In production, Front
+Door sends the container's own address as Host (Container Apps routes by it) and the browser's address in
+`X-Forwarded-Host`, overwriting any value the client sent (Microsoft's "Front Door HTTP headers" page); a value a
+proxy after it appends comes second. Caddy sends the browser's address in both. **Front Door must keep sending
+`X-Forwarded-Host` and `X-Forwarded-Proto`**; no environment setting is needed. The `/` redirect uses the same
+address and `X-Forwarded-Proto`: the standalone server's own request URL names `localhost`. (Before this fix only
+Host was read, so in production the portal's address showed the customer app and `/portal` was a 404.)
 
 **The pages** (`src/app/portal/`, layout title "OptimumSCS portal", not indexed):
 
